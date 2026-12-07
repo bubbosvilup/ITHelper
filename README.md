@@ -1,8 +1,33 @@
 # Ferrum Machina (FM)
 
-Menu principale M01 e prototipo tecnico M00a separato, Object Pascal / Lazarus LCL. Il tecnico decide, il software fornisce gli strumenti.
+Gestione lavorazioni M02, menu principale e prototipo tecnico M00a separato, Object Pascal / Lazarus LCL. Il tecnico decide, il software fornisce gli strumenti.
 
-## Menu principale M01
+## Gestione lavorazioni M02
+
+Portable: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M02\FerrumMachina.exe`.
+NUOVA e CARICA sono operativi: JSON UTF-8 in Lavorazioni, validazione, backup e
+recupero confermato. Schermata temporanea con descrizione/note e autosalvataggio.
+M01 approvata, consolidata e verificata su origin/main al checkpoint
+`7ba3a052c102d04782d7ee0e1975d0a865aadcf1`. M02 su
+`feature/m02-work-management`, senza commit, push o merge per revisione.
+
+[Report e checklist M02](docs/M02_REPORT.md), [schema](docs/M02_SCHEMA.md),
+[JSON effettivamente generato](docs/evidence/m02-example-00010482.json),
+[screenshot Nuova](docs/evidence/m02-new-job.jpg) e
+[screenshot lavorazione](docs/evidence/m02-open-job.jpg).
+
+```powershell
+.\scripts\build.ps1 -Cpu i386
+.\scripts\test-jobs.ps1
+.\scripts\package-m02.ps1
+```
+
+Regressioni M00a/M01 disponibili superate. XP e USB reali restano da collaudare;
+le regressioni R3 pendenti sono non bloccanti. M03 e M00b non iniziate.
+Gli script di packaging M01 restano riferiti al checkpoint M01: non usarli per
+etichettare l'attuale binario M02 come una distribuzione M01.
+
+## Menu principale M01 (checkpoint approvato)
 
 Distribuzione: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M01\FerrumMachina.exe`.
 Versione 0.1.0, autore Nicco. NUOVA e CARICA mostrano messaggi temporanei M02; EXIT chiude. Menu verticale, minimale e adattivo, basato sulla descrizione testuale esplicitamente autorizzata dal proprietario. Nessuna lavorazione creata o caricata in M01.
@@ -51,3 +76,7 @@ Nessuna AI, server, account, database, telemetria o manutenzione reale nel proto
 M01 verificata e approvata dal proprietario: consolidamento su main autorizzato,
 seguito da M02 sul nuovo checkpoint verificato. Le modifiche M02 resteranno
 senza commit, push o merge per revisione. M03 e M00b non autorizzate.
+
+M02 collaudata e approvata dal proprietario: consolidamento autorizzato su main,
+poi M03 su feature/m03-workspace. M03 senza commit/push/merge per revisione.
+M04 e M00b non autorizzate.

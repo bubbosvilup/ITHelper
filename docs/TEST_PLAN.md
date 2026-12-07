@@ -42,3 +42,10 @@ La [checklist M01](M01_TEST_PLAN.md) distingue verifiche GUI dell'agente e test
 LCL automatici dalle prove pendenti del proprietario. M00a conserva la sua
 distribuzione e questa checklist; nessuna prova M01 sostituisce le regressioni
 R3 XP/USB ancora pendenti.
+
+## M02
+
+[Test eseguiti e checklist per revisione](M02_REPORT.md). I test M02 usano
+soltanto dati sintetici in cartelle dedicate; i risultati non sostituiscono
+le regressioni R3 XP/USB pendenti. Nessuna prova del proprietario M02 ancora
+registrata.

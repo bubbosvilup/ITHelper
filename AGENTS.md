@@ -33,3 +33,21 @@ JSON con backup in Lavorazioni, schermata temporanea descrizione/note con
 autosalvataggio. Riutilizzare la persistenza M00a senza riscriverla inutilmente.
 M02 senza commit/push/merge; M03 e M00b non iniziate. Questa autorizzazione
 sostituisce i precedenti divieti relativi a M02 e al consolidamento M01.
+
+## Stato operativo M02
+
+M01 consolidata e verificata su origin/main al checkpoint
+7ba3a052c102d04782d7ee0e1975d0a865aadcf1. Branch attuale M02:
+feature/m02-work-management. Leggere docs/M02_REPORT.md e docs/M02_SCHEMA.md.
+M02 implementata per revisione, nessun commit/push/merge M02 autorizzato.
+NUOVA/CARICA ora operativi; i messaggi temporanei M01 sono storici.
+M03 e M00b non iniziate. M00a tecnico e ShellExecuteW approvata preservati.
+
+## Autorizzazione M02/M03 (prevale sui divieti precedenti)
+
+M02 collaudata e approvata dal proprietario: autorizzati commit, integrazione
+e push ordinario su main, quindi feature/m03-workspace dal checkpoint verificato.
+M03 autorizzata anche su descrizione testuale senza originali: banco, card,
+trascinamento, collisioni, note/stati, demo, importazione/rimozione e persistenza.
+M03 senza commit/push/merge; M04 e M00b non iniziate. Preservare ShellExecuteW
+approvata; esecuzione generica, catalogo reale ed esportazione definitiva esclusi.

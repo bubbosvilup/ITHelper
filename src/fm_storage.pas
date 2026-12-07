@@ -7,6 +7,7 @@ interface
 uses Classes, SysUtils;
 
 type
+  TUTF8Validator = procedure(const Content: string);
   TCardState = record
     X, Y: Integer;
     Note: string;
@@ -19,6 +20,8 @@ const
 function DistributionDirectory: string;
 function SnapCoordinate(Value: Integer): Integer;
 procedure WriteAtomicUTF8(const Path, Content: string);
+procedure WriteValidatedUTF8(const Path, Content: string;
+  Validator: TUTF8Validator; ReplaceExisting: Boolean = True);
 function ReadUTF8(const Path: string): string;
 procedure SaveState(const Path: string; const State: TCardState);
 function LoadState(const Path: string): TCardState;
@@ -60,8 +63,10 @@ end;
 
 function ParseState(const Content: string): TCardState; forward;
 
-procedure WritePreparedUTF8(const Path, Content: string; ValidateJSON: Boolean);
+procedure WritePreparedUTF8(const Path, Content: string; ValidateJSON: Boolean;
+  Validator: TUTF8Validator = nil; ReplaceExisting: Boolean = True);
 var Temp: string; Stream: TFileStream;
+  {$IFDEF MSWINDOWS}MoveFlags: DWORD;{$ENDIF}
 begin
   Temp := Path + '.tmp';
   // Un solo processo scrittore; nessuna presunzione di atomicità su USB.
@@ -77,9 +82,12 @@ begin
       Stream.Free;
     end;
     if ValidateJSON then ParseState(ReadUTF8(Temp));
+    if Assigned(Validator) then Validator(ReadUTF8(Temp));
     {$IFDEF MSWINDOWS}
+    MoveFlags := $00000008; // MOVEFILE_WRITE_THROUGH, disponibile su XP.
+    if ReplaceExisting then MoveFlags := MoveFlags or MOVEFILE_REPLACE_EXISTING;
     if not MoveFileExW(PWideChar(UTF8Decode(Temp)), PWideChar(UTF8Decode(Path)),
-      MOVEFILE_REPLACE_EXISTING or $00000008 {MOVEFILE_WRITE_THROUGH, assente nei binding FPC 3.2.2}) then
+      MoveFlags) then
       raise Exception.Create('Sostituzione del file fallita: ' + SysErrorMessage(GetLastError));
     {$ELSE}
     if fpRename(PChar(Temp), PChar(Path)) <> 0 then
@@ -89,6 +97,14 @@ begin
     DeleteFileUTF8(Temp);
     raise;
   end;
+end;
+
+procedure WriteValidatedUTF8(const Path, Content: string;
+  Validator: TUTF8Validator; ReplaceExisting: Boolean);
+begin
+  if not Assigned(Validator) then raise Exception.Create('Validatore mancante.');
+  Validator(Content);
+  WritePreparedUTF8(Path, Content, False, Validator, ReplaceExisting);
 end;
 
 procedure WriteAtomicUTF8(const Path, Content: string);

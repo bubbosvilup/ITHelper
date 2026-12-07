@@ -60,3 +60,21 @@ ai componenti M00a. [Dettagli PE e limiti](M01_REPORT.md).
 
 M01 su XP SP3 e USB reali non ancora collaudata. Le regressioni R3 XP/USB
 restano pendenti e non bloccanti. DPI/temi diversi non verificati.
+
+## M02 ? gestione lavorazioni
+
+Build Windows i386 e test dell'agente su Windows 11 superati, comprese
+regressioni M00a/M01. PE32 GUI 4.0, 449 import in nove DLL di Windows:
+si aggiunge comdlg32.dll per il dialogo nativo. Nessuna dipendenza runtime da
+installare. Nessun import statico GetTickCount64/GetSystemWow64Directory.
+[Delta completo e limiti](M02_REPORT.md), [PE](evidence/m02-pe-summary.json).
+
+La piccola estensione della persistenza condivisa conserva il percorso M00a
+con i valori predefiniti; i suoi test restano superati. Il codice ShellExecuteW
+non cambia. Nessuna nuova prova CMD attribuita a M02.
+
+Gli elenchi Windows/Mac identificano il dispositivo della lavorazione: non
+certificano il supporto di FM. M02 su XP SP3 e USB FAT32/exFAT ancora pendente;
+regressioni R3 pendenti e non bloccanti. DPI/temi diversi non verificati.
+Massimo JSON 1 MiB, percorso 240 caratteri UTF-16, una sola istanza scrivente;
+nessuna garanzia contro perdita di alimentazione o rimozione del supporto.

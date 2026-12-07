@@ -4,9 +4,9 @@
 |---|---|---|
 | M00a | Fattibilità Windows | R3 approvata per proseguire Windows; regressioni R3 XP SP3 e USB FAT32/exFAT pendenti |
 | M00b | Fattibilità macOS | Non iniziata; sola pianificazione |
-| M01 | Menu principale da descrizione testuale autorizzata | Verificata e approvata dal proprietario; consolidamento su main autorizzato |
-| M02 | Gestione lavorazioni | Autorizzata dopo checkpoint M01 verificato su origin/main |
-| M03 | Area di lavoro e card | Non iniziata |
+| M01 | Menu principale da descrizione testuale autorizzata | Approvata e consolidata su origin/main: 7ba3a052c102d04782d7ee0e1975d0a865aadcf1 |
+| M02 | Gestione lavorazioni | Collaudata e approvata dal proprietario; consolidamento su main autorizzato |
+| M03 | Area di lavoro e card | Autorizzata dopo checkpoint M02 verificato; descrizione testuale ammessa |
 | M04 | Catalogo, ricerca e importazione | Non iniziata |
 | M05 | Esecuzione nativa e risoluzione parametri | Non iniziata |
 | M06 | Esportazione TXT della lavorazione | Non iniziata |
@@ -18,7 +18,7 @@ M00a e M00b hanno criteri indipendenti. Il proprietario approva R3 e autorizza e
 
 Prima di M01: consolidare M00a su main, verificare il commit su origin/main e partire da quel checkpoint sul branch feature/m01-main-menu. Consolidamento M01 con commit, integrazione e push su main ora autorizzato dal proprietario. M02 senza commit/push/merge. Approvazione progettuale e completamento di tutti i collaudi sono stati distinti.
 
-Il prototipo M00a resta una verifica tecnica separata. M01 usa la descrizione testuale, espressamente autorizzata anche senza gli originali: vedere [wireframes](wireframes/README.md) e [report M01](M01_REPORT.md). Catalogo, banco multicard e motore definitivo di esecuzione restano fuori ambito. M02 autorizzata dopo consolidamento M01; M03 e M00b non iniziate.
+Il prototipo M00a resta una verifica tecnica separata. M01 usa la descrizione testuale, espressamente autorizzata anche senza gli originali: vedere [wireframes](wireframes/README.md) e [report M01](M01_REPORT.md). Catalogo, banco multicard e motore definitivo di esecuzione restano fuori ambito. M02 realizzata dal checkpoint M01 verificato; vedere [report M02](M02_REPORT.md). M03 e M00b non iniziate.
 
 ## M00b — pianificazione, nessuna implementazione autorizzata
 

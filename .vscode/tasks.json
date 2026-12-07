@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "FM: build Windows i386 (M01 e M00a)",
+      "label": "FM: build Windows i386 (M02 e regressioni)",
       "type": "shell",
       "command": "powershell",
       "args": [
@@ -63,6 +63,28 @@
         "-NoProfile",
         "-File",
         "${workspaceFolder}/scripts/package-m01.ps1"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "FM: test lavorazioni M02",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/test-jobs.ps1"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "FM: prepara distribuzione M02",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/package-m02.ps1"
       ],
       "problemMatcher": []
     }

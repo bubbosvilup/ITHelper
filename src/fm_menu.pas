@@ -21,7 +21,21 @@ var
 
 implementation
 
-uses LazUTF8, Graphics, Dialogs, fm_identity;
+uses LazUTF8, Graphics, Dialogs, SysUtils, fm_identity, fm_jobs, fm_job_forms;
+
+procedure ShowJob(Menu: TMainMenuForm; Job: TJob);
+var Form: TOpenJobForm; GoBack: Boolean;
+begin
+  try
+    Form := TOpenJobForm.CreateForJob(Menu, Job);
+    try
+      Menu.Hide;
+      Form.ShowModal;
+      GoBack := Form.ReturnToMenu;
+    finally Form.Free; Menu.Show; end;
+    if not GoBack then Menu.Close;
+  finally Job.Free; end;
+end;
 
 constructor TMainMenuForm.Create(TheOwner: TComponent);
 var
@@ -103,15 +117,36 @@ begin
 end;
 
 procedure TMainMenuForm.NewClick(Sender: TObject);
+var Form: TNewJobForm; Job: TJob;
 begin
-  MessageDlg(ApplicationName, 'Nuova lavorazione: funzionalità prevista in M02.',
-    mtInformation, [mbOK], 0);
+  Form := TNewJobForm.Create(Self);
+  try
+    Hide;
+    if Form.ShowModal <> mrOK then Exit;
+    Job := Form.TakeJob;
+  finally Form.Free; Show; end;
+  ShowJob(Self, Job);
 end;
 
 procedure TMainMenuForm.LoadClick(Sender: TObject);
+var Dialog: TOpenDialog; Job: TJob;
 begin
-  MessageDlg(ApplicationName, 'Carica lavorazione: selezione prevista in M02.',
-    mtInformation, [mbOK], 0);
+  Dialog := TOpenDialog.Create(Self);
+  try
+   try
+    EnsureWorkDirectory;
+    Dialog.Title := 'Carica lavorazione';
+    Dialog.InitialDir := WorkDirectory;
+    Dialog.Filter := 'Lavorazioni JSON (*.json)|*.json';
+    Dialog.Options := [ofPathMustExist, ofNoChangeDir];
+    // Non ofFileMustExist: consente il recupero del principale mancante dal backup.
+    if not Dialog.Execute then Exit;
+    Job := OpenJobWithRecovery(Dialog.FileName);
+    if Job <> nil then ShowJob(Self, Job);
+  except on E: Exception do
+    MessageDlg('Caricamento non riuscito', E.Message, mtError, [mbOK], 0);
+   end;
+  finally Dialog.Free; end;
 end;
 
 procedure TMainMenuForm.ExitClick(Sender: TObject);

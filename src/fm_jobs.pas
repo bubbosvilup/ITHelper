@@ -23,6 +23,8 @@ type
     class function CreateJob(const Number, Device, Family, Version: string): TJob;
     class function LoadJob(const Path: string): TJob;
     procedure Save(const Description, Notes: string);
+    function Document: TJSONObject;
+    procedure SaveDocument(Data: TJSONObject);
     property Path: string read FPath;
     property Number: string read GetNumber;
     property Device: string read GetDevice;
@@ -249,20 +251,37 @@ begin
 end;
 
 procedure TJob.Save(const Description, Notes: string);
-var Candidate: TJSONObject; Previous, Content: string;
+var Candidate: TJSONObject;
 begin
   if (Description = Self.Description) and (Notes = Self.Notes) then Exit;
-  CheckPath(FPath);
-  Previous := ReadUTF8(FPath); ValidateContent(Previous);
-  if Previous <> FSnapshot then
-    raise Exception.Create('File modificato da un altro processo. Modifiche locali conservate: non sovrascritto.');
   Candidate := TJSONObject(FData.Clone);
   try
     Candidate.Strings['description'] := Description;
     Candidate.Strings['notes'] := Notes;
     Candidate.Strings['modified_at'] := FormatDateTime('yyyy-mm-dd"T"hh:nn:ss', Now);
-    Content := Candidate.FormatJSON + LineEnding;
-    ValidateContent(Content);
+    SaveDocument(Candidate);
+  finally Candidate.Free; end;
+end;
+
+function TJob.Document: TJSONObject;
+begin Result := TJSONObject(FData.Clone); end;
+
+procedure TJob.SaveDocument(Data: TJSONObject);
+const Identity: array[0..7] of string = ('schema','app','document_type','number','device','os_family','os_version','created_at');
+var Candidate: TJSONObject; Previous, Content: string; I: Integer;
+begin
+  Content := Data.FormatJSON + LineEnding;
+  ValidateContent(Content);
+  for I := 0 to High(Identity) do
+    if Data.Find(Identity[I]).AsJSON <> FData.Find(Identity[I]).AsJSON then
+      raise Exception.Create('Identità della lavorazione non modificabile.');
+  if Data.AsJSON = FData.AsJSON then Exit;
+  CheckPath(FPath);
+  Previous := ReadUTF8(FPath); ValidateContent(Previous);
+  if Previous <> FSnapshot then
+    raise Exception.Create('File modificato da un altro processo. Modifiche locali conservate: non sovrascritto.');
+  Candidate := TJSONObject(Data.Clone);
+  try
     // Verificare entrambi i temporanei prima di aggiornare il backup.
     if FileExistsUTF8(FPath + '.tmp') or DirectoryExistsUTF8(FPath + '.tmp') or
       FileExistsUTF8(FPath + '.bak.tmp') or DirectoryExistsUTF8(FPath + '.bak.tmp') then

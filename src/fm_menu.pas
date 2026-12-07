@@ -21,13 +21,13 @@ var
 
 implementation
 
-uses LazUTF8, Graphics, Dialogs, SysUtils, fm_identity, fm_jobs, fm_job_forms;
+uses LazUTF8, Graphics, Dialogs, SysUtils, fm_identity, fm_jobs, fm_job_forms, fm_workspace;
 
 procedure ShowJob(Menu: TMainMenuForm; Job: TJob);
-var Form: TOpenJobForm; GoBack: Boolean;
+var Form: TWorkspaceForm; GoBack: Boolean;
 begin
   try
-    Form := TOpenJobForm.CreateForJob(Menu, Job);
+    Form := TWorkspaceForm.CreateForJob(Menu, Job);
     try
       Menu.Hide;
       Form.ShowModal;

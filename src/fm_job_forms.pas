@@ -44,7 +44,7 @@ function OpenJobWithRecovery(const Path: string): TJob;
 
 implementation
 
-uses Dialogs, Graphics, fm_identity;
+uses Dialogs, Graphics, fm_identity, fm_board_data, fm_storage;
 
 procedure SetupForm(Form: TForm; const Title: string; W, H: Integer);
 begin
@@ -71,22 +71,31 @@ begin
 end;
 
 function OpenJobWithRecovery(const Path: string): TJob;
-var OriginalError: string;
+var OriginalError: string; BackupOK: Boolean;
 begin
   Result := nil;
   try
     Result := TJob.LoadJob(Path);
+    ValidateBoardJSON(ReadUTF8(Path));
   except
     on E: Exception do begin
       OriginalError := E.Message;
-      if HasValidJobBackup(Path) then begin
+      FreeAndNil(Result);
+      BackupOK := HasValidJobBackup(Path);
+      if BackupOK then
+        try ValidateBoardJSON(ReadUTF8(Path + '.bak')); except BackupOK := False; end;
+      if BackupOK then begin
         if MessageDlg('Recupero lavorazione', OriginalError + LineEnding +
           UTF8String('È disponibile un backup valido. Ripristinarlo nel file principale?'),
           mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
         try
           RecoverJobBackup(Path); Result := TJob.LoadJob(Path);
+          ValidateBoardJSON(ReadUTF8(Path));
         except on RecoveryError: Exception do
+        begin
+          FreeAndNil(Result);
           MessageDlg('Recupero non riuscito', RecoveryError.Message, mtError, [mbOK], 0);
+        end;
         end;
       end else
         MessageDlg('Caricamento non riuscito', OriginalError + LineEnding +

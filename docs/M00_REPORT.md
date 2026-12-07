@@ -79,3 +79,12 @@ BUG-002 risolto e verificato sul percorso Windows 11 osservato, non collaudato c
 Origin verificato: https://github.com/bubbosvilup/ITHelper.git. Prima del checkpoint HEAD e origin/main coincidono con e8293eadcaf2a7d2ac53c43f0f1e845273f91379; nessuna modifica remota inattesa dopo fetch. Hash del nuovo checkpoint e verifica remota registrati nella consegna successiva al commit, senza autoreferenze nel commit stesso.
 
 Wireframe originale assente al controllo iniziale: docs/wireframes contiene solo la nota. Non inventarlo per M01. Build e distribuzioni locali escluse dal checkpoint; sorgenti, test, script ed evidenze pertinenti preservati.
+
+## Stato dopo M01
+
+Checkpoint consolidato e verificato su origin/main:
+`6fb1dd915999ec4d16f6642cd151f46eb9c80145`.
+M01 implementata separatamente sul branch feature/m01-main-menu, senza commit,
+push o merge M01. Sorgenti e test M00a invariati; regressioni automatiche
+rieseguite con esito positivo. La conferma CMD del proprietario R3 resta quella
+qui registrata, nessuna nuova conferma su XP/USB. [Report M01](M01_REPORT.md).

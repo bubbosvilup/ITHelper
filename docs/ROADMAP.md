@@ -4,8 +4,8 @@
 |---|---|---|
 | M00a | Fattibilità Windows | R3 approvata per proseguire Windows; regressioni R3 XP SP3 e USB FAT32/exFAT pendenti |
 | M00b | Fattibilità macOS | Non iniziata; sola pianificazione |
-| M01 | Menu principale da wireframe | Autorizzata dopo checkpoint M00a su origin/main; wireframe originale da verificare |
-| M02 | Gestione lavorazioni | Non iniziata |
+| M01 | Menu principale da descrizione testuale autorizzata | Verificata e approvata dal proprietario; consolidamento su main autorizzato |
+| M02 | Gestione lavorazioni | Autorizzata dopo checkpoint M01 verificato su origin/main |
 | M03 | Area di lavoro e card | Non iniziata |
 | M04 | Catalogo, ricerca e importazione | Non iniziata |
 | M05 | Esecuzione nativa e risoluzione parametri | Non iniziata |
@@ -16,9 +16,9 @@
 
 M00a e M00b hanno criteri indipendenti. Il proprietario approva R3 e autorizza espressamente M01 Windows nonostante i collaudi pendenti. Nessuna prova XP/USB pendente è dichiarata superata. M00b resta non iniziata; PowerPC escluso.
 
-Prima di M01: consolidare M00a su main, verificare il commit su origin/main e partire da quel checkpoint sul branch feature/m01-main-menu. Nessun commit/push/merge M01 autorizzato. Approvazione progettuale e completamento di tutti i collaudi sono stati distinti.
+Prima di M01: consolidare M00a su main, verificare il commit su origin/main e partire da quel checkpoint sul branch feature/m01-main-menu. Consolidamento M01 con commit, integrazione e push su main ora autorizzato dal proprietario. M02 senza commit/push/merge. Approvazione progettuale e completamento di tutti i collaudi sono stati distinti.
 
-Il prototipo è una verifica tecnica; menu, catalogo, banco multicard e motore di esecuzione restano fuori ambito. I wireframe originali devono essere forniti dal proprietario prima di M01: vedere [wireframes](wireframes/README.md).
+Il prototipo M00a resta una verifica tecnica separata. M01 usa la descrizione testuale, espressamente autorizzata anche senza gli originali: vedere [wireframes](wireframes/README.md) e [report M01](M01_REPORT.md). Catalogo, banco multicard e motore definitivo di esecuzione restano fuori ambito. M02 autorizzata dopo consolidamento M01; M03 e M00b non iniziate.
 
 ## M00b — pianificazione, nessuna implementazione autorizzata
 

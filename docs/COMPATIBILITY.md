@@ -48,3 +48,15 @@ Layout e persistenza non modificati in R3; backup, temporanei ed errori I/O rico
 Eseguibile non firmato, avvio di interpreti e USB possono incontrare antivirus/reputazione o criteri aziendali. Nessuna protezione o policy modificata; nessun meccanismo di elusione. Registrare eventuali blocchi. Nessuna formattazione, installazione hypervisor o immagine OS.
 
 Pianificazione macOS invariata: bundle .app, dati fuori dal bundle firmato nella directory che lo contiene; firma ARM64, Gatekeeper/quarantena/Translocation e Terminale da collaudare realmente. Nessun supporto macOS dichiarato.
+
+## M01 ? menu principale separato
+
+Build i386 Windows 11 verificata dall'agente: avvio normale, pulsanti e messaggi,
+navigazione da tastiera, chiusura EXIT/X, massimizzazione/ripristino. Test LCL del
+layout superato anche a 320?360 e 800?600; non ? una prova su un monitor XP.
+PE32 i386 GUI 4.0: 426 import, otto DLL OS, nessun nuovo import rispetto a R3.
+Nessun runtime esterno o API introdotta dal codice del menu; nessuna modifica
+ai componenti M00a. [Dettagli PE e limiti](M01_REPORT.md).
+
+M01 su XP SP3 e USB reali non ancora collaudata. Le regressioni R3 XP/USB
+restano pendenti e non bloccanti. DPI/temi diversi non verificati.

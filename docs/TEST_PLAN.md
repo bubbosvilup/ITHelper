@@ -35,3 +35,10 @@ Usare **Ferrum Machina M00a R3**, verificando SHA-256 in SHA256.txt. Non confond
 Il codice shell >32 e il log “Avvio accettato” non sono prova di output visibile. Per un errore conservare codice shell, interprete, parametri e directory riportati; non modificare protezioni o impostazioni globali. START non è incluso: l'alternativa semplice è già risultata funzionante.
 
 Nessuna cattura output, input simulato o attribuzione automatica esito. Layout/persistenza invariati in R3; marcatore echo temporaneo per questo collaudo. Nessun M01/M00b. [Checklist R2](PRE_R3_TEST_PLAN.md) conservata come storico.
+
+## Menu M01 separato
+
+La [checklist M01](M01_TEST_PLAN.md) distingue verifiche GUI dell'agente e test
+LCL automatici dalle prove pendenti del proprietario. M00a conserva la sua
+distribuzione e questa checklist; nessuna prova M01 sostituisce le regressioni
+R3 XP/USB ancora pendenti.

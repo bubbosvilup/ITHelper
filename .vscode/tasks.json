@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "FM: build M00a Windows i386",
+      "label": "FM: build Windows i386 (M01 e M00a)",
       "type": "shell",
       "command": "powershell",
       "args": [
@@ -46,6 +46,23 @@
         "-NoProfile",
         "-File",
         "${workspaceFolder}/scripts/test-layout.ps1"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "FM: test menu M01 Windows i386",
+      "type": "process",
+      "command": "${workspaceFolder}/dist/i386-win32/fm_menu_tests.exe",
+      "problemMatcher": []
+    },
+    {
+      "label": "FM: prepara distribuzione M01",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/package-m01.ps1"
       ],
       "problemMatcher": []
     }

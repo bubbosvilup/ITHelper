@@ -1,14 +1,17 @@
 # Ferrum Machina (FM)
 
-## Protocollo corrente — M04
+## Protocollo corrente — M05
 
 Queste regole prevalgono sulle precedenti istruzioni di collaudo grafico:
+- M04 approvata dal proprietario: autorizzati commit, integrazione e push ordinario su main, quindi feature/m05-execution dal checkpoint remoto verificato. Nessun force push o riscrittura della cronologia.
+- Autorizzata soltanto M05: esecuzione nativa esplicita Windows, parametri, controlli e storico; riutilizzare ShellExecuteW approvata. Nessun commit/push/merge M05; M06 e M00b non iniziate. Nessuna esecuzione reale di comandi amministrativi o di manutenzione nei test; solo console mirate senza avviare terminali/GUI.
 - Vietati Computer Use, interazione automatica con il desktop, simulazione di mouse/tastiera e acquisizione di screenshot.
 - Non avviare GUI per collaudi, neppure tramite test automatici che mostrano finestre.
 - Collaudi grafici e funzionali manuali esclusivamente al proprietario.
 - Eseguire soltanto compilazione e test automatici rapidi e pertinenti senza GUI; evitare regressioni ridondanti ed evidenze/report eccessivi.
 - M03 R2 collaudata e approvata dal proprietario: autorizzati commit, integrazione e push ordinario su main, preservando il checkpoint locale becd81b e senza riscrivere la cronologia.
 - Dopo verifica del checkpoint su origin/main creare feature/m04-catalog. Autorizzata soltanto M04: cataloghi JSON esterni, validazione, ricerca, compatibilità, procedure e importazione con snapshot indipendenti. Nessun commit, push o merge delle modifiche M04; M05 e M00b non iniziate.
+- Checkpoint M03 R2 verificato su origin/main: 87f146caa4f9a2f423d19b775a78fe75bad88767 (include becd81b). Branch corrente feature/m04-catalog. Leggere docs/M04_CATALOG.md e docs/M04_REPORT.md per schema, limiti e collaudo; modifiche M04 in revisione, Esegui disabilitato.
 - Non ripetere i collaudi manuali M03 già registrati; documentare sinteticamente verifiche automatiche e limiti residui.
 
 Leggere `docs/PROJECT_SPECIFICATION.md`, `docs/ROADMAP.md` e `docs/M00_REPORT.md` prima di intervenire.

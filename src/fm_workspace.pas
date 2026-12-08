@@ -2,7 +2,7 @@ unit fm_workspace;
 {$mode objfpc}{$H+}{$codepage utf8}
 interface
 uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types,
-  fpjson, fm_jobs, fm_board_data;
+  fpjson, fm_jobs, fm_board_data, fm_catalog;
 type
   TWorkspaceForm = class;
   TDragPreview = class(TCustomControl)
@@ -57,6 +57,7 @@ type
   private
     FJob: TJob;
     FModel: TBoardModel;
+    FCatalog: TCatalog;
     FCardControls: TList;
     FLoading, FReturnToMenu, FDragging: Boolean;
     FHeader, FGeneral, FInspector, FBottom: TPanel;
@@ -64,6 +65,8 @@ type
     FGeneralNotes, FHistory, FIndividualNotes: TMemo;
     FClock, FSaveStatus, FInspectorTitle: TLabel;
     FSearch: TEdit; FResults, FProcedures: TListBox;
+    FImportOne, FImportGroup: TButton;
+    FResultInfo, FProcedureInfo: TLabel;
     FStates: TRadioGroup; FUndo: TButton;
     FSaveTimer, FClockTimer: TTimer;
     FSurface: TScrollBox;
@@ -86,13 +89,15 @@ type
     procedure GeneralResize(Sender: TObject);
     procedure BottomResize(Sender: TObject);
     procedure SearchChanged(Sender: TObject);
+    procedure CatalogSelection(Sender: TObject);
+    procedure DrawCatalogItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure ImportOne(Sender: TObject);
     procedure ImportGroup(Sender: TObject);
     procedure UndoClick(Sender: TObject);
     procedure StatesChanged(Sender: TObject);
     procedure IndividualChanged(Sender: TObject);
     procedure HideInspector(Sender: TObject);
-    procedure ImportIndices(const Indices: array of Integer; AsProcedure: Boolean);
+    procedure ImportDefinitions(Definitions: TJSONArray; ProcedureData: TJSONObject = nil);
     procedure RebuildAsync(Data: PtrInt);
   public
     constructor CreateForJob(TheOwner: TComponent; Job: TJob);
@@ -109,7 +114,7 @@ type
     property ReturnToMenu: Boolean read FReturnToMenu;
   end;
 implementation
-uses Dialogs, Clipbrd, LCLType, LCLIntf, fm_identity, Math, LazUTF8;
+uses Dialogs, Clipbrd, LCLType, LCLIntf, fm_identity, fm_storage, Math, LazUTF8;
 
 constructor TDragPreview.Create(TheOwner: TComponent);
 begin
@@ -214,7 +219,8 @@ begin
   FRemoveButton:=B;
   FCompactButton:=ButtonAt(Self,FHeader,'-',CardWidth-56,2,24,24,@CompactClick);
   FCompactButton.ShowHint:=True;
-  Category := LabelAt(Self,Self,UTF8String('DEMO · ')+CategoryNames[Index],12,32,CardWidth-24,18,TextColor);
+  Category := LabelAt(Self,Self,CategoryNames[Index],12,32,CardWidth-24,18,TextColor);
+  if Pos('demo-',Data.Get('command_id',''))=1 then Category.Caption:=UTF8String('DEMO · ')+Category.Caption;
   FCategory:=Category;
   Category.Font.Size := 8;
   FCommand := TMemo.Create(Self); FCommand.Parent := Self;
@@ -224,7 +230,7 @@ begin
   FCommand.Text := Data.Get('current_command',''); FCommand.OnChange := @CommandChanged;
   B := ButtonAt(Self,Self,'Esegui',12,116,90,26,nil); B.Enabled := False;
   FExecuteButton:=B;
-  B.Hint := 'Demo non eseguibile in M03; esecuzione prevista in M05.'; B.ShowHint := True;
+  B.Hint := 'Esecuzione non disponibile; prevista in M05.'; B.ShowHint := True;
   FCopyButton:=ButtonAt(Self,Self,'Copia',110,116,80,26,@CopyClick);
   FDescription:=LabelAt(Self,Self,Data.Get('description',''),12,148,CardWidth-24,50,TextColor);
   FDescription.Font.Size:=8;
@@ -321,6 +327,7 @@ var D: TJSONObject; LeftHeader, RightHeader, LeftBottom, RightBottom, GroupNotes
 begin
   inherited CreateNew(TheOwner); FLoading:=True; FJob:=Job;
   D:=Job.Document; try FModel:=TBoardModel.Create(D); finally D.Free; end;
+  FCatalog:=TCatalog.Create; FCatalog.Load(CatalogDirectory);
   FCardControls:=TList.Create;
   Caption:=ApplicationName+UTF8String(' — Lavorazione ')+Job.Number; Position:=poScreenCenter; ShowInTaskBar:=stAlways;
   Font.Name:='Tahoma'; Font.Size:=9; Color:=RGBToColor(244,244,244);
@@ -365,17 +372,26 @@ begin
   FBottom.SetBounds(0,ClientHeight-164,ClientWidth,164); FBottom.Align:=alBottom; FBottom.OnResize:=@BottomResize;
   LeftBottom:=TPanel.Create(Self); LeftBottom.Parent:=FBottom; LeftBottom.Name:='ProceduresGroup';
   LeftBottom.BevelOuter:=bvNone; LeftBottom.Align:=alLeft; LeftBottom.BorderSpacing.Around:=8;
-  L:=TLabel.Create(Self); L.Parent:=LeftBottom; L.Caption:='LAVORAZIONI STANDARD — solo DEMO'; L.AutoSize:=False; L.Height:=20; L.Align:=alTop;
-  B:=TButton.Create(Self); B.Parent:=LeftBottom; B.Caption:='Importa'; B.Height:=28; B.Align:=alBottom; B.OnClick:=@ImportGroup;
+  L:=TLabel.Create(Self); L.Parent:=LeftBottom; L.Caption:='LAVORAZIONI STANDARD'; L.AutoSize:=False; L.Height:=20; L.Align:=alTop;
+  B:=TButton.Create(Self); B.Parent:=LeftBottom; B.Caption:='Importa'; B.Height:=28; B.Align:=alBottom; B.OnClick:=@ImportGroup; FImportGroup:=B;
+  FProcedureInfo:=TLabel.Create(Self); FProcedureInfo.Parent:=LeftBottom; FProcedureInfo.AutoSize:=False;
+  FProcedureInfo.Height:=30; FProcedureInfo.WordWrap:=True; FProcedureInfo.Align:=alBottom; FProcedureInfo.ShowHint:=True;
   FProcedures:=TListBox.Create(Self); FProcedures.Parent:=LeftBottom; FProcedures.Align:=alClient;
-  FProcedures.Items.Add('Procedura DEMO — sei categorie'); FProcedures.ItemIndex:=0;
+  FProcedures.Style:=lbOwnerDrawFixed; FProcedures.OnDrawItem:=@DrawCatalogItem; FProcedures.OnClick:=@CatalogSelection;
+  for I:=0 to FCatalog.ProcedureCount-1 do
+    if FCatalog.StandardProcedure(I).Get('os_family','')=Job.Family then
+      FProcedures.Items.AddObject(FCatalog.StandardProcedure(I).Get('name',''),TObject(PtrInt(I)));
+  if FProcedures.Items.Count>0 then FProcedures.ItemIndex:=0;
   RightBottom:=TPanel.Create(Self); RightBottom.Parent:=FBottom; RightBottom.BevelOuter:=bvNone;
   RightBottom.Align:=alClient; RightBottom.BorderSpacing.Around:=8;
-  L:=TLabel.Create(Self); L.Parent:=RightBottom; L.Caption:='RICERCA COMANDO — solo DEMO'; L.AutoSize:=False; L.Height:=20; L.Align:=alTop;
+  L:=TLabel.Create(Self); L.Parent:=RightBottom; L.Caption:='RICERCA COMANDO'; L.AutoSize:=False; L.Height:=20; L.Align:=alTop;
   FSearch:=TEdit.Create(Self); FSearch.Parent:=RightBottom; FSearch.Clear; FSearch.Top:=20; FSearch.Align:=alTop; FSearch.OnChange:=@SearchChanged;
-  B:=TButton.Create(Self); B.Parent:=RightBottom; B.Caption:='Importa selezionata'; B.Align:=alBottom; B.Height:=28; B.OnClick:=@ImportOne;
+  B:=TButton.Create(Self); B.Parent:=RightBottom; B.Caption:='Importa selezionata'; B.Align:=alBottom; B.Height:=28; B.OnClick:=@ImportOne; FImportOne:=B;
+  FResultInfo:=TLabel.Create(Self); FResultInfo.Parent:=RightBottom; FResultInfo.AutoSize:=False;
+  FResultInfo.Height:=30; FResultInfo.WordWrap:=True; FResultInfo.Align:=alBottom; FResultInfo.ShowHint:=True;
   FResults:=TListBox.Create(Self); FResults.Parent:=RightBottom; FResults.Align:=alClient;
-  FResults.Name:='DemoResults';
+  FResults.Name:='CatalogResults'; FResults.Style:=lbOwnerDrawFixed;
+  FResults.OnDrawItem:=@DrawCatalogItem; FResults.OnClick:=@CatalogSelection;
   FResults.Top:=50;
 
   FInspector:=TPanel.Create(Self); FInspector.Parent:=Self; FInspector.BevelOuter:=bvNone;
@@ -403,6 +419,8 @@ begin
   OnCloseQuery:=@Closing;
   OnDeactivate:=@Deactivated;
   FLoading:=False; BottomResize(nil); GeneralResize(nil); SearchChanged(nil); RebuildCards;
+  if FCatalog.Issues.Count>0 then MessageDlg('Catalogo: problemi di caricamento',
+    FCatalog.Issues.Text+LineEnding+UTF8String('I file non validi sono esclusi. Le card già salvate restano disponibili.'),mtWarning,[mbOK],0);
 end;
 destructor TWorkspaceForm.Destroy;
 begin
@@ -410,7 +428,7 @@ begin
   CancelDrag;
   Application.RemoveAsyncCalls(Self);
   if FSaveTimer<>nil then FSaveTimer.Enabled:=False;
-  FCardControls.Free; FModel.Free; inherited Destroy;
+  FCardControls.Free; FModel.Free; FCatalog.Free; inherited Destroy;
 end;
 procedure TWorkspaceForm.RebuildAsync(Data: PtrInt);
 begin RebuildCards; end;
@@ -470,31 +488,94 @@ procedure TWorkspaceForm.BottomResize(Sender: TObject);
 var P: TPanel;
 begin P:=TPanel(FindComponent('ProceduresGroup')); if P<>nil then P.Width:=FBottom.ClientWidth div 2-16; end;
 procedure TWorkspaceForm.SearchChanged(Sender: TObject);
-var I: Integer; C: TJSONObject; Title: string;
+var I: Integer; C: TJSONObject;
 begin
-  FResults.Items.Clear;
-  for I:=0 to DemoCount-1 do begin
-    C:=DemoCard(I);
-    try Title:=C.Get('title',''); finally C.Free; end;
-    if (FSearch.Text='') or (Pos(UTF8LowerCase(FSearch.Text),UTF8LowerCase(Title+' '+CategoryNames[I]))>0) then
-      FResults.Items.AddObject(Title,TObject(PtrInt(I)));
-  end;
-  if FResults.Items.Count>0 then FResults.ItemIndex:=0;
+  if FLoading then Exit;
+  FResults.Items.BeginUpdate;
+  try
+    FResults.Items.Clear;
+    for I:=0 to FCatalog.CommandCount-1 do begin
+      C:=FCatalog.Command(I);
+      if FCatalog.Matches(C,FJob.Family,FSearch.Text) then
+        FResults.Items.AddObject(C.Get('title',''),TObject(PtrInt(I)));
+    end;
+    if FResults.Items.Count>0 then FResults.ItemIndex:=0;
+  finally FResults.Items.EndUpdate; end;
+  CatalogSelection(nil);
 end;
-procedure TWorkspaceForm.ImportIndices(const Indices: array of Integer; AsProcedure: Boolean);
-var I: Integer; Duplicate: Boolean;
+procedure TWorkspaceForm.CatalogSelection(Sender: TObject);
+var C: TJSONObject; Reason: string;
 begin
-  Duplicate:=False;
-  for I:=0 to High(Indices) do Duplicate:=Duplicate or FModel.HasCommand('demo-'+CategoryIDs[Indices[I]]);
-  if Duplicate and (MessageDlg('Card duplicata','Sono già presenti card dello stesso comando. Importare altre istanze indipendenti?',
-    mtConfirmation,[mbYes,mbNo],0)<>mrYes) then Exit;
-  try FModel.ImportDemo(Indices,True,AsProcedure); RebuildCards; Changed;
-  except on E: Exception do MessageDlg('Importazione non riuscita',E.Message,mtError,[mbOK],0); end;
+  FImportOne.Enabled:=False; FResultInfo.Caption:='Nessun risultato';
+  if FResults.ItemIndex>=0 then begin
+    C:=FCatalog.Command(PtrInt(FResults.Items.Objects[FResults.ItemIndex]));
+    FImportOne.Enabled:=CatalogCompatible(C,FJob.Family,FJob.Version,Reason);
+    if FImportOne.Enabled then FResultInfo.Caption:=C.Get('description','') else FResultInfo.Caption:=Reason;
+  end;
+  FResultInfo.Hint:=FResultInfo.Caption;
+  FImportGroup.Enabled:=False; FProcedureInfo.Caption:='Nessuna procedura';
+  if FProcedures.ItemIndex>=0 then begin
+    C:=FCatalog.StandardProcedure(PtrInt(FProcedures.Items.Objects[FProcedures.ItemIndex]));
+    FImportGroup.Enabled:=CatalogCompatible(C,FJob.Family,FJob.Version,Reason);
+    if FImportGroup.Enabled then FProcedureInfo.Caption:=C.Get('description','') else FProcedureInfo.Caption:=Reason;
+  end;
+  FProcedureInfo.Hint:=FProcedureInfo.Caption;
+end;
+procedure TWorkspaceForm.DrawCatalogItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
+var List: TListBox; C: TJSONObject; Reason: string; Allowed: Boolean;
+begin
+  List:=TListBox(Control);
+  if List=FResults then C:=FCatalog.Command(PtrInt(List.Items.Objects[Index]))
+  else C:=FCatalog.StandardProcedure(PtrInt(List.Items.Objects[Index]));
+  Allowed:=CatalogCompatible(C,FJob.Family,FJob.Version,Reason);
+  List.Canvas.Font.Assign(List.Font);
+  if odSelected in State then begin List.Canvas.Brush.Color:=clHighlight; List.Canvas.Font.Color:=clHighlightText; end
+  else begin List.Canvas.Brush.Color:=clWindow; List.Canvas.Font.Color:=clWindowText; end;
+  if not Allowed then List.Canvas.Font.Color:=clGrayText;
+  List.Canvas.FillRect(ARect); List.Canvas.TextOut(ARect.Left+3,ARect.Top,List.Items[Index]);
+end;
+procedure TWorkspaceForm.ImportDefinitions(Definitions: TJSONArray; ProcedureData: TJSONObject);
+var I: Integer; Duplicate: Boolean; IDs: TStringList; ID: string;
+begin
+  if Definitions.Count=0 then Exit;
+  IDs:=TStringList.Create;
+  try
+    Duplicate:=False;
+    for I:=0 to Definitions.Count-1 do begin
+      ID:=TJSONObject(Definitions[I]).Get('command_id','');
+      Duplicate:=Duplicate or FModel.HasCommand(ID) or (IDs.IndexOf(ID)>=0); IDs.Add(ID);
+    end;
+    if Duplicate and (MessageDlg('Card duplicata','Sono già presenti card dello stesso comando. Importare altre istanze indipendenti?',
+      mtConfirmation,[mbYes,mbNo],0)<>mrYes) then Exit;
+    FModel.ImportCards(Definitions,True,ProcedureData); RebuildCards; Changed;
+  finally IDs.Free; end;
 end;
 procedure TWorkspaceForm.ImportOne(Sender: TObject);
-begin if FResults.ItemIndex>=0 then ImportIndices([PtrInt(FResults.Items.Objects[FResults.ItemIndex])],False); end;
+var C: TJSONObject; A: TJSONArray; Reason: string;
+begin
+  if FResults.ItemIndex<0 then Exit;
+  C:=FCatalog.Command(PtrInt(FResults.Items.Objects[FResults.ItemIndex]));
+  if not CatalogCompatible(C,FJob.Family,FJob.Version,Reason) then Exit;
+  A:=TJSONArray.Create;
+  try
+    try A.Add(FCatalog.CardSnapshot(C)); ImportDefinitions(A);
+    except on E: Exception do MessageDlg('Importazione non riuscita',E.Message,mtError,[mbOK],0); end;
+  finally A.Free; end;
+end;
 procedure TWorkspaceForm.ImportGroup(Sender: TObject);
-begin if FProcedures.ItemIndex>=0 then ImportIndices([0,1,2,3,4,5],True); end;
+var P: TJSONObject; A: TJSONArray; Skipped: TStringList;
+begin
+  if FProcedures.ItemIndex<0 then Exit;
+  P:=FCatalog.StandardProcedure(PtrInt(FProcedures.Items.Objects[FProcedures.ItemIndex]));
+  Skipped:=TStringList.Create; A:=nil;
+  try
+    try
+      A:=FCatalog.ProcedureCards(P,FJob.Family,FJob.Version,Skipped);
+      if Skipped.Count>0 then MessageDlg('Comandi esclusi dalla procedura',Skipped.Text,mtInformation,[mbOK],0);
+      ImportDefinitions(A,P);
+    except on E: Exception do MessageDlg('Importazione non riuscita',E.Message,mtError,[mbOK],0); end;
+  finally A.Free; Skipped.Free; end;
+end;
 procedure TWorkspaceForm.UndoClick(Sender: TObject);
 begin
   try FModel.UndoRemoval; RebuildCards; Changed;

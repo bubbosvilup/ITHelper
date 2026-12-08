@@ -39,6 +39,7 @@ type
     function SetCompact(const ID: string; Value: Boolean): Boolean;
     procedure FirstFree(out X, Y: Integer);
     procedure ImportDemo(const Indices: array of Integer; AllowDuplicates: Boolean; AsProcedure: Boolean = False);
+    procedure ImportCards(Definitions: TJSONArray; AllowDuplicates: Boolean; ProcedureData: TJSONObject = nil);
     function MoveCard(const ID: string; X, Y: Integer): Boolean;
     procedure SetCommand(const ID, Value: string);
     procedure SetNotes(const ID, Value: string);
@@ -287,37 +288,62 @@ begin
       Y := BoardGrid + Row * (CardHeight + BoardGrid);
       if FreePosition(X,Y) then Exit;
     end;
-  raise Exception.Create('Spazio dimostrativo esaurito.');
+  raise Exception.Create('Spazio disponibile nel banco esaurito.');
 end;
 procedure TBoardModel.ImportDemo(const Indices: array of Integer; AllowDuplicates: Boolean; AsProcedure: Boolean);
-var I, J, X, Y: Integer; C, Backup, P: TJSONObject; IDs: TJSONArray;
+var I: Integer; Definitions: TJSONArray; P: TJSONObject;
 begin
-  for I := 0 to High(Indices) do begin
-    if (Indices[I] < 0) or (Indices[I] >= DemoCount) then raise Exception.Create('Demo non riconosciuta.');
-    if not AllowDuplicates and HasCommand('demo-' + CategoryIDs[Indices[I]]) then
-      raise Exception.Create('Conferma richiesta per il duplicato.');
-    if not AllowDuplicates then
-      for J := 0 to I - 1 do
-        if Indices[J] = Indices[I] then
-          raise Exception.Create('Conferma richiesta per il duplicato nel gruppo.');
-  end;
-  FlushHistory; Backup := TJSONObject(FData.Clone);
-  IDs := TJSONArray.Create;
+  Definitions:=TJSONArray.Create; P:=nil;
   try
+    for I:=0 to High(Indices) do Definitions.Add(DemoCard(Indices[I]));
+    if AsProcedure then P:=TJSONObject.Create(['id','demo-six-categories','title','Procedura DEMO — sei categorie']);
+    ImportCards(Definitions,AllowDuplicates,P);
+  finally Definitions.Free; P.Free; end;
+end;
+procedure TBoardModel.ImportCards(Definitions: TJSONArray; AllowDuplicates: Boolean; ProcedureData: TJSONObject);
+var I,J,X,Y: Integer; C,Backup,P: TJSONObject; IDs,Prepared: TJSONArray;
+  G: TGUID; ID: string; WasDirty: Boolean;
+begin
+  if Definitions.Count=0 then Exit;
+  Prepared:=TJSONArray.Create;
+  try
+    for I:=0 to Definitions.Count-1 do begin
+      if Definitions[I].JSONType<>jtObject then raise Exception.Create('Definizione card non valida.');
+      C:=TJSONObject(Definitions[I].Clone); Prepared.Add(C);
+      ID:=Required(C,'command_id',jtString).AsString;
+      if not AllowDuplicates then begin
+        if HasCommand(ID) then raise Exception.Create('Conferma richiesta per il duplicato.');
+        for J:=0 to I-1 do if TJSONObject(Prepared[J]).Get('command_id','')=ID then
+          raise Exception.Create('Conferma richiesta per il duplicato nel gruppo.');
+      end;
+      if CreateGUID(G)<>0 then raise Exception.Create('Impossibile creare un ID card.');
+      Put(C,'instance_id',TJSONString.Create('card-'+GUIDToString(G)));
+      Put(C,'status',TJSONString.Create('pending')); Put(C,'notes',TJSONString.Create(''));
+      // Nuove istanze espanse; il campo resta assente finché il tecnico cambia modalità.
+      if C.Find('compact')<>nil then C.Delete('compact');
+      Put(C,'modified_at',TJSONString.Create(Stamp));
+      Put(C,'position',TJSONObject.Create(['x',BoardGrid,'y',BoardGrid]));
+      ValidateCard(C);
+    end;
+    FlushHistory; Backup:=TJSONObject(FData.Clone); WasDirty:=FDirty;
+    IDs:=TJSONArray.Create;
     try
-      for I := 0 to High(Indices) do begin
-        FirstFree(X,Y); C := DemoCard(Indices[I]);
-        TJSONObject(C.Find('position')).Integers['x'] := X;
-        TJSONObject(C.Find('position')).Integers['y'] := Y;
-        Cards.Add(C); IDs.Add(C.Get('instance_id',''));
-        Event('card_imported', C.Get('instance_id',''), C.Get('command_id',''));
-      end;
-      if AsProcedure then begin
-        P := TJSONObject.Create(['id','demo-six-categories','title','Procedura DEMO — sei categorie','imported_at',Stamp]);
-        P.Add('instance_ids', IDs.Clone); TJSONArray(FData.Find('procedures')).Add(P);
-      end;
-    except FData.Free; FData := Backup; Backup := nil; raise; end;
-  finally IDs.Free; Backup.Free; end;
+      try
+        for I:=0 to Prepared.Count-1 do begin
+          FirstFree(X,Y); C:=TJSONObject(Prepared[I].Clone);
+          TJSONObject(C.Find('position')).Integers['x']:=X;
+          TJSONObject(C.Find('position')).Integers['y']:=Y;
+          Cards.Add(C); IDs.Add(C.Get('instance_id',''));
+          Event('card_imported',C.Get('instance_id',''),C.Get('command_id',''));
+        end;
+        if ProcedureData<>nil then begin
+          P:=TJSONObject(ProcedureData.Clone);
+          Put(P,'imported_at',TJSONString.Create(Stamp)); Put(P,'instance_ids',IDs.Clone);
+          TJSONArray(FData.Find('procedures')).Add(P);
+        end;
+      except FData.Free; FData:=Backup; Backup:=nil; FDirty:=WasDirty; raise; end;
+    finally IDs.Free; Backup.Free; end;
+  finally Prepared.Free; end;
 end;
 function TBoardModel.MoveCard(const ID: string; X, Y: Integer): Boolean;
 var C, P: TJSONObject;

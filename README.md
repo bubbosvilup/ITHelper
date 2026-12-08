@@ -1,5 +1,16 @@
 # Ferrum Machina (FM)
 
+## M04 — catalogo reale
+
+Cataloghi JSON aggiornabili in `Catalogo`, ricerca e procedure con compatibilità OS,
+importazione di copie indipendenti nelle card. [Report e checklist](docs/M04_REPORT.md),
+[schema e fonti](docs/M04_CATALOG.md).
+Portable: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M04\FerrumMachina.exe`.
+Build/test console mirati: `.\scripts\test-catalog.ps1 -Build`.
+M03 R2 approvata e consolidata su origin/main a `87f146c`; M04 su
+`feature/m04-catalog`, senza commit/push/merge. Esegui resta disabilitato fino a M05.
+Le sezioni successive documentano le revisioni precedenti.
+
 ## M03 R2
 
 Anteprima verde/rossa durante il trascinamento e card compatte/espandibili con

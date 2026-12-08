@@ -5,9 +5,9 @@
 | M00a | Fattibilità Windows | R3 approvata per proseguire Windows; regressioni R3 XP SP3 e USB FAT32/exFAT pendenti |
 | M00b | Fattibilità macOS | Non iniziata; sola pianificazione |
 | M01 | Menu principale da descrizione testuale autorizzata | Approvata e consolidata su origin/main: 7ba3a052c102d04782d7ee0e1975d0a865aadcf1 |
-| M02 | Gestione lavorazioni | Collaudata e approvata dal proprietario; consolidamento su main autorizzato |
-| M03 | Area di lavoro e card | Funzioni precedenti collaudate e approvate dal proprietario; R2 (anteprima drag e card compatte) compilata e testata senza GUI, collaudo grafico R2 pendente su feature/m03-completion |
-| M04 | Catalogo, ricerca e importazione | Non iniziata |
+| M02 | Gestione lavorazioni | Approvata, consolidata in main al checkpoint 9ccf29d |
+| M03 | Area di lavoro e card | R2 collaudata e approvata dal proprietario; consolidata su origin/main a 87f146c, incluso il checkpoint locale becd81b |
+| M04 | Catalogo, ricerca e importazione | Implementata su feature/m04-catalog, build e test console superati; collaudo manuale pendente, nessun commit/push/merge |
 | M05 | Esecuzione nativa e risoluzione parametri | Non iniziata |
 | M06 | Esportazione TXT della lavorazione | Non iniziata |
 | M07 | Comandi e procedure personalizzate | Non iniziata |

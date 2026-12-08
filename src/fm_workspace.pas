@@ -86,6 +86,7 @@ type
     procedure ClockTick(Sender: TObject);
     procedure Closing(Sender: TObject; var CanClose: Boolean);
     procedure ReturnClick(Sender: TObject);
+    procedure ExportClick(Sender: TObject);
     procedure GeneralClick(Sender: TObject);
     procedure GeneralResize(Sender: TObject);
     procedure BottomResize(Sender: TObject);
@@ -116,7 +117,7 @@ type
     property ReturnToMenu: Boolean read FReturnToMenu;
   end;
 implementation
-uses Dialogs, Clipbrd, LCLType, LCLIntf, fm_identity, fm_storage, Math, LazUTF8;
+uses Dialogs, Clipbrd, LCLType, LCLIntf, fm_identity, fm_storage, fm_export, Math, LazUTF8;
 
 constructor TDragPreview.Create(TheOwner: TComponent);
 begin
@@ -365,9 +366,9 @@ begin
   LabelAt(Self,RightHeader,'Lavorazione: '+Job.Number,8,34,244,18);
   LabelAt(Self,RightHeader,Job.Device+'  |  '+Job.Family+' '+Job.Version,8,55,300,36);
   ExportButton:=TCircleButton.Create(Self); ExportButton.Parent:=RightHeader; ExportButton.SetBounds(280,5,32,32);
-  ExportButton.DocumentIcon:=True; ExportButton.Caption:='TXT'; ExportButton.Enabled:=False;
-  ExportButton.Hint:='Esportazione TXT prevista in M06'; ExportButton.ShowHint:=True;
-  LabelAt(Self,RightHeader,'TXT · M06',264,38,52,14,clGray).Font.Size:=7;
+  ExportButton.DocumentIcon:=True; ExportButton.Caption:='TXT'; ExportButton.OnClick:=@ExportClick;
+  ExportButton.Hint:='Esporta il riepilogo TXT nella cartella della lavorazione'; ExportButton.ShowHint:=True;
+  LabelAt(Self,RightHeader,'TXT',264,38,52,14,clGray).Font.Size:=7;
   FSaveStatus:=LabelAt(Self,RightHeader,'Salvato',8,98,184,26);
   ButtonAt(Self,RightHeader,'Torna al menu',196,94,116,28,@ReturnClick);
   LeftHeader:=TPanel.Create(Self); LeftHeader.Parent:=FHeader; LeftHeader.BevelOuter:=bvNone;
@@ -503,6 +504,16 @@ procedure TWorkspaceForm.ClockTick(Sender: TObject); begin FClock.Caption:=Forma
 procedure TWorkspaceForm.Closing(Sender: TObject; var CanClose: Boolean);
 begin CancelDrag; CanClose:=SavePending; if not CanClose then FReturnToMenu:=False; end;
 procedure TWorkspaceForm.ReturnClick(Sender: TObject); begin FReturnToMenu:=True; Close; end;
+procedure TWorkspaceForm.ExportClick(Sender: TObject);
+var Snapshot: TJSONObject; Path: string;
+begin
+  try
+    Snapshot:=FModel.ExportSnapshot;
+    try Path:=ExportWorkSummary(FJob.Path,Snapshot); finally Snapshot.Free; end;
+    FSaveStatus.Hint:=Path; FSaveStatus.ShowHint:=True;
+    FSaveStatus.Caption:='TXT esportato: '+Path;
+  except on E: Exception do MessageDlg('Esportazione non riuscita',E.Message,mtError,[mbOK],0); end;
+end;
 procedure TWorkspaceForm.GeneralClick(Sender: TObject);
 begin FGeneral.Visible:=not FGeneral.Visible; if FGeneral.Visible then FHeader.Height:=288 else FHeader.Height:=128; end;
 procedure TWorkspaceForm.GeneralResize(Sender: TObject);

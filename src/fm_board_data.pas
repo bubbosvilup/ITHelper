@@ -53,6 +53,7 @@ type
     function CanUndo: Boolean;
     procedure FlushHistory;
     function Document: TJSONObject;
+    function ExportSnapshot: TJSONObject;
     procedure Saved;
     function HistoryText: string;
     property Dirty: Boolean read FDirty;
@@ -419,6 +420,18 @@ begin
 end;
 function TBoardModel.Document: TJSONObject;
 begin FlushHistory; ValidateBoard(FData); Result := TJSONObject(FData.Clone); end;
+function TBoardModel.ExportSnapshot: TJSONObject;
+var A: TJSONArray; I,P: Integer; S: string;
+begin
+  ValidateBoard(FData); Result:=TJSONObject(FData.Clone);
+  try
+    A:=TJSONArray.Create; Put(Result,'export_pending_changes',A);
+    for I:=0 to FPending.Count-1 do begin
+      S:=FPending[I]; P:=Pos('|',S);
+      A.Add(TJSONObject.Create(['action',Copy(S,1,P-1),'instance_id',Copy(S,P+1,Length(S))]));
+    end;
+  except Result.Free; raise; end;
+end;
 procedure TBoardModel.Saved; begin FDirty := False; end;
 function TBoardModel.HistoryText: string;
 var A: TJSONArray; I: Integer; E: TJSONObject; Action, Text: string;

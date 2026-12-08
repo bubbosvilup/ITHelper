@@ -8,8 +8,8 @@
 | M02 | Gestione lavorazioni | Approvata, consolidata in main al checkpoint 9ccf29d |
 | M03 | Area di lavoro e card | R2 collaudata e approvata dal proprietario; consolidata su origin/main a 87f146c, incluso il checkpoint locale becd81b |
 | M04 | Catalogo, ricerca e importazione | Approvata dal proprietario e consolidata su origin/main al checkpoint 4d1923f |
-| M05 | Esecuzione nativa e risoluzione parametri | Implementata su feature/m05-execution; build e test console con avviatore fittizio superati, collaudo pratico pendente; nessun commit/push/merge |
-| M06 | Esportazione TXT della lavorazione | Non iniziata |
+| M05 | Esecuzione nativa e risoluzione parametri | Consolidata su origin/main a 7e58697; collaudo manuale positivo salvo whoami R2, con test console positivo e verifica manuale pendente |
+| M06 | Esportazione TXT della lavorazione | Implementata su feature/m06-export, build/test console mirato superati; collaudo manuale pendente, nessun commit/push/merge |
 | M07 | Comandi e procedure personalizzate | Non iniziata |
 | M08 | Tagliando PC | Non iniziata |
 | M09 | Collaudo multipiattaforma e distribuzione portable | Non iniziata |

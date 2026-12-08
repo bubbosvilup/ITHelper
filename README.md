@@ -1,5 +1,14 @@
 # Ferrum Machina (FM)
 
+## M06 — riepilogo TXT
+
+Pulsante TXT operativo: stato corrente, comandi, note, esiti manuali e storico,
+con scrittura protetta accanto al JSON. [Report e checklist](docs/M06_REPORT.md).
+Portable: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M06\FerrumMachina.exe`.
+Test console mirato: `.\scripts\test-export.ps1 -Build`.
+M05 consolidata su origin/main a `7e58697`; M06 su `feature/m06-export`,
+senza commit/push/merge. Le sezioni seguenti documentano le versioni precedenti.
+
 ## M05 R2 — prerequisiti whoami
 
 Corretto il parametro usato solo nei prerequisiti, anche su card già salvate.

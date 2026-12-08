@@ -1,10 +1,13 @@
 # Ferrum Machina (FM)
 
-## Protocollo corrente — M06
+## Protocollo corrente — M07
 
 Queste regole prevalgono sulle precedenti istruzioni di collaudo grafico:
+- M06 approvata dal proprietario dopo l'esclusione dal TXT di coordinate/eventi di spostamento delle card; dati operativi JSON preservati. Autorizzati commit/integrazione/push ordinari M06, verifica remota e feature/m07-catalog-management. Nessun force push.
+- Autorizzata M07: editor catalogo/procedure separato dal banco, pacchetti FMP offline, rischio booleano con lettura prudente legacy, backup/recupero. Nessun commit/push/merge M07; M08 e M00b non iniziate. Solo build e test console, nessun comando di catalogo avviato durante importazione o test.
 - M05 collaudata positivamente dal proprietario, eccetto whoami corretto in R2: relativo collaudo manuale ancora pendente. Autorizzati commit, integrazione e push ordinario M05 dopo build e test console mirato, poi feature/m06-export dal checkpoint remoto verificato. Nessun force push.
 - Autorizzata soltanto M06: riepilogo TXT offline dallo stato in memoria, nella cartella del JSON, senza effetti su JSON/stati. Nessun commit/push/merge M06; non iniziare M07 o M00b. Le autorizzazioni M06 prevalgono sui divieti storici sotto.
+- Checkpoint M05 verificato su origin/main: 7e5869738506960fa045efdecea794f704b8d5f0; branch corrente feature/m06-export. Leggere docs/M06_REPORT.md. Esportazione da snapshot senza FlushHistory/SavePending, riutilizzare la scrittura protetta, nessun evento/esito aggiunto per la sola esportazione.
 - M04 approvata dal proprietario: autorizzati commit, integrazione e push ordinario su main, quindi feature/m05-execution dal checkpoint remoto verificato. Nessun force push o riscrittura della cronologia.
 - Autorizzata soltanto M05: esecuzione nativa esplicita Windows, parametri, controlli e storico; riutilizzare ShellExecuteW approvata. Nessun commit/push/merge M05; M06 e M00b non iniziate. Nessuna esecuzione reale di comandi amministrativi o di manutenzione nei test; solo console mirate senza avviare terminali/GUI.
 - Checkpoint M04 verificato su origin/main: 4d1923f2b910a1fe64faca77ca5b3aaadd75393a. Branch corrente feature/m05-execution, modifiche M05 per revisione. Leggere docs/M05_EXECUTION.md e docs/M05_REPORT.md. ShellExecuteW/open riutilizzata per l'avvio normale; ExW/runas solo per l'elevazione e relativo rifiuto. Mac bloccato fino a M00b; nessun esito assegnato automaticamente.

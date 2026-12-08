@@ -12,6 +12,7 @@ type
     procedure NewClick(Sender: TObject);
     procedure LoadClick(Sender: TObject);
     procedure ExitClick(Sender: TObject);
+    procedure CatalogClick(Sender: TObject);
   public
     constructor Create(TheOwner: TComponent); override;
   end;
@@ -21,7 +22,7 @@ var
 
 implementation
 
-uses LazUTF8, Graphics, Dialogs, SysUtils, fm_identity, fm_jobs, fm_job_forms, fm_workspace;
+uses LazUTF8, Graphics, Dialogs, SysUtils, fm_identity, fm_jobs, fm_job_forms, fm_workspace, fm_catalog_forms;
 
 procedure ShowJob(Menu: TMainMenuForm; Job: TJob);
 var Form: TWorkspaceForm; GoBack: Boolean;
@@ -41,7 +42,7 @@ constructor TMainMenuForm.Create(TheOwner: TComponent);
 var
   TitleLabel, IdentityLabel: TLabel;
   Actions, Footer: TPanel;
-  NewButton, LoadButton, ExitButton: TButton;
+  NewButton, LoadButton, ExitButton, CatalogButton: TButton;
 begin
   inherited CreateNew(TheOwner);
   Caption := ApplicationName;
@@ -50,7 +51,7 @@ begin
   ClientWidth := 400;
   ClientHeight := 520;
   Constraints.MinWidth := 320;
-  Constraints.MinHeight := 360;
+  Constraints.MinHeight := 400;
   Font.Name := 'Tahoma';
   Font.Size := 10;
   Color := clBtnFace;
@@ -69,7 +70,7 @@ begin
   Actions := TPanel.Create(Self);
   Actions.Parent := Self;
   Actions.BevelOuter := bvNone;
-  Actions.SetBounds(0, TitleLabel.Height, ClientWidth, 156);
+  Actions.SetBounds(0, TitleLabel.Height, ClientWidth, 224);
   Actions.Align := alTop;
   Actions.TabOrder := 0;
 
@@ -88,6 +89,9 @@ begin
   LoadButton.Anchors := [];
   LoadButton.TabOrder := 1;
   LoadButton.OnClick := @LoadClick;
+  CatalogButton:=TButton.Create(Self); CatalogButton.Parent:=Actions; CatalogButton.Caption:='CATALOGO';
+  CatalogButton.SetBounds(NewButton.Left,148,220,48); CatalogButton.Anchors:=[]; CatalogButton.TabOrder:=2;
+  CatalogButton.OnClick:=@CatalogClick;
 
   Footer := TPanel.Create(Self);
   Footer.Parent := Self;
@@ -152,6 +156,14 @@ end;
 procedure TMainMenuForm.ExitClick(Sender: TObject);
 begin
   Close;
+end;
+procedure TMainMenuForm.CatalogClick(Sender: TObject);
+var Catalog: TCatalogManagerForm;
+begin
+  try
+    Catalog:=TCatalogManagerForm.Create(Self);
+    try Hide; Catalog.ShowModal; finally Catalog.Free; Show; end;
+  except on E: Exception do MessageDlg('Catalogo non disponibile',E.Message,mtError,[mbOK],0); end;
 end;
 
 end.

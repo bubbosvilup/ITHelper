@@ -1,5 +1,27 @@
 # Ferrum Machina (FM)
 
+Main unificato fino a M07 R2 per autorizzazione del proprietario. Build Windows
+i386 e test console catalogo/FMP e script PowerShell superati. Collaudi manuali
+delle ultime modifiche ancora pendenti; i vincoli sono nel report R2.
+
+## M07 R2 — script PowerShell estesi
+
+Passaggio automatico a file .ps1 UTF-8 BOM protetti, parser delle graffe corretto,
+PowerShell nativo x64. [Report e vincoli](docs/M07_R2.md).
+Portable: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M07 R2\FerrumMachina.exe`.
+Modalità file su NTFS locale da Vista in poi; chiudere PowerShell prima di uscire
+da FM. Test console: `.\scripts\test-powershell-scripts.ps1 -Build`.
+
+## M07 — catalogo e pacchetti
+
+CATALOGO nel menu: editor comandi e playlist, import/export FMP con anteprima,
+conflitti, backup e recupero. [Report/checklist](docs/M07_REPORT.md),
+[formato FMP ed esempi](docs/FMP_FORMAT.md).
+Portable: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M07\FerrumMachina.exe`.
+Test console pertinenti: `.\scripts\test-catalog-management.ps1 -Build`.
+M06 consolidata a `f02ffea`; M07 e R2 integrate in main.
+Le sezioni seguenti sono storiche.
+
 ## M06 — riepilogo TXT
 
 Pulsante TXT operativo: stato corrente, comandi, note, esiti manuali e storico,

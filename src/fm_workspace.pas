@@ -117,7 +117,7 @@ type
     property ReturnToMenu: Boolean read FReturnToMenu;
   end;
 implementation
-uses Dialogs, Clipbrd, LCLType, LCLIntf, fm_identity, fm_storage, fm_export, Math, LazUTF8;
+uses Dialogs, Clipbrd, LCLType, LCLIntf, fm_identity, fm_storage, fm_export, fm_script_files, Math, LazUTF8;
 
 constructor TDragPreview.Create(TheOwner: TComponent);
 begin
@@ -500,9 +500,22 @@ begin
   end; end;
 end;
 procedure TWorkspaceForm.Autosave(Sender: TObject); begin if not FDragging then SavePending; end;
-procedure TWorkspaceForm.ClockTick(Sender: TObject); begin FClock.Caption:=FormatDateTime('hh:nn:ss',Now); end;
+procedure TWorkspaceForm.ClockTick(Sender: TObject);
+var Cleanup: string;
+begin
+  FClock.Caption:=FormatDateTime('hh:nn:ss',Now); Cleanup:=PollProtectedScripts;
+  if Cleanup<>'' then begin FSaveStatus.Caption:='Pulizia script: file residuo'; FSaveStatus.Hint:=Cleanup; FSaveStatus.ShowHint:=True; end;
+end;
 procedure TWorkspaceForm.Closing(Sender: TObject; var CanClose: Boolean);
-begin CancelDrag; CanClose:=SavePending; if not CanClose then FReturnToMenu:=False; end;
+begin
+  if FExecuting then begin CanClose:=False; FReturnToMenu:=False; Exit; end;
+  CancelDrag; CanClose:=SavePending;
+  if CanClose and ProtectedScriptsActive then begin
+    CanClose:=False;
+    MessageDlg('Script PowerShell ancora protetto','Chiudere le finestre PowerShell avviate da file prima di uscire o tornare al menu: FM deve mantenerne la protezione fino alla chiusura.',mtInformation,[mbOK],0);
+  end;
+  if not CanClose then FReturnToMenu:=False;
+end;
 procedure TWorkspaceForm.ReturnClick(Sender: TObject); begin FReturnToMenu:=True; Close; end;
 procedure TWorkspaceForm.ExportClick(Sender: TObject);
 var Snapshot: TJSONObject; Path: string;
@@ -643,7 +656,7 @@ begin
         Request.Encoding+'; '+Request.Parameters);
       Changed; if not SavePending then Exit;
       try
-        WriteLaunchScript(Request); LaunchResult:=DispatchLaunch(Request,PtrUInt(Handle));
+        LaunchResult:=LaunchPreparedCommand(Request,PtrUInt(Handle));
       except on E: Exception do begin LaunchResult.Accepted:=False; LaunchResult.Detail:=E.Message; end; end;
       if LaunchResult.Accepted then EventAction:='execution_started' else EventAction:='execution_failed';
       FModel.RecordExecution(Card.InstanceID,Attempt,EventAction,Request.Command,Request.Interpreter,Request.Elevated,LaunchResult.Detail);

@@ -18,7 +18,7 @@
       ],
       "requires_admin": false,
       "requires_internet": false,
-      "risk": "low",
+      "risk": false,
       "keywords": [
         "versione",
         "build",
@@ -49,7 +49,7 @@
       ],
       "requires_admin": false,
       "requires_internet": false,
-      "risk": "low",
+      "risk": false,
       "keywords": [
         "kernel",
         "release",

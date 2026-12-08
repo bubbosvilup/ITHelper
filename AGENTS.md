@@ -1,10 +1,23 @@
 # Ferrum Machina (FM)
 
+## Consolidamento corrente - 8 dicembre 2026
+
+Il proprietario autorizza commit, integrazione di tutti i rami e push ordinario
+su main, comprese le modifiche M07/R2. Questa autorizzazione supera i divieti
+storici di commit/push/merge riportati sotto. Conservare cronologia e rami;
+nessun force push. Main raccoglie M01-M07 R2; M08 e M00b non iniziate.
+Resta obbligatorio il protocollo a basso consumo: nessun Computer Use,
+interazione desktop, screenshot, avvio GUI o comando reale del catalogo nei test.
+Build i386 e test console catalogo/FMP e PowerShell estesi superati.
+Collaudi GUI, UAC reale, regressioni XP/USB e whoami manuale restano pendenti.
+
 ## Protocollo corrente — M07
 
 Queste regole prevalgono sulle precedenti istruzioni di collaudo grafico:
 - M06 approvata dal proprietario dopo l'esclusione dal TXT di coordinate/eventi di spostamento delle card; dati operativi JSON preservati. Autorizzati commit/integrazione/push ordinari M06, verifica remota e feature/m07-catalog-management. Nessun force push.
 - Autorizzata M07: editor catalogo/procedure separato dal banco, pacchetti FMP offline, rischio booleano con lettura prudente legacy, backup/recupero. Nessun commit/push/merge M07; M08 e M00b non iniziate. Solo build e test console, nessun comando di catalogo avviato durante importazione o test.
+- M07 R2 autorizzata per script PowerShell estesi e parser FM: -File UTF-8 BOM in distribuzione, protezioni e pulizia legate alla durata dell'interprete; Sysnative per PowerShell nativo da i386. Non aggirare policy; bloccare posizioni non proteggibili. Test soltanto console con avvio/UAC simulati. Vedere docs/M07_R2.md; nessun commit/push/merge, M08 non iniziata.
+- M06 verificata su origin/main: f02ffea26dfacf95d855570d9bf5c86f11419d13; branch corrente feature/m07-catalog-management. Leggere docs/FMP_FORMAT.md e docs/M07_REPORT.md. Una sola istanza modificante per catalogo; non cancellare journal incompleti senza recupero validato. Il TXT resta privo di coordinate/eventi di spostamento.
 - M05 collaudata positivamente dal proprietario, eccetto whoami corretto in R2: relativo collaudo manuale ancora pendente. Autorizzati commit, integrazione e push ordinario M05 dopo build e test console mirato, poi feature/m06-export dal checkpoint remoto verificato. Nessun force push.
 - Autorizzata soltanto M06: riepilogo TXT offline dallo stato in memoria, nella cartella del JSON, senza effetti su JSON/stati. Nessun commit/push/merge M06; non iniziare M07 o M00b. Le autorizzazioni M06 prevalgono sui divieti storici sotto.
 - Checkpoint M05 verificato su origin/main: 7e5869738506960fa045efdecea794f704b8d5f0; branch corrente feature/m06-export. Leggere docs/M06_REPORT.md. Esportazione da snapshot senza FlushHistory/SavePending, riutilizzare la scrittura protetta, nessun evento/esito aggiunto per la sola esportazione.

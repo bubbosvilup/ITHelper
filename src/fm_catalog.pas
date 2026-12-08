@@ -25,8 +25,10 @@ type
 function CatalogDirectory: string;
 function CatalogCompatible(Item: TJSONObject; const Family, Version: string; out Reason: string): Boolean;
 procedure ValidateCommandDefinition(Item: TJSONObject);
+procedure ValidateProcedureDefinition(Item: TJSONObject);
+function CatalogRisk(Item: TJSONObject): Boolean;
 implementation
-uses jsonparser, jsonscanner, LazUTF8, LazFileUtils, fm_storage, fm_board_data;
+uses jsonparser, jsonscanner, LazUTF8, LazFileUtils, fm_storage, fm_board_data, fm_parameters;
 
 function CatalogDirectory: string;
 begin Result:=IncludeTrailingPathDelimiter(DistributionDirectory+'Catalogo'); end;
@@ -58,7 +60,7 @@ begin
       raise Exception.Create('Elemento non valido: '+Key);
 end;
 procedure ValidateItem(O: TJSONObject; const Family: string; IsProcedure: Boolean);
-var A: TJSONArray; P: TJSONObject; Names: TStringList; S, Name: string; I, Start, Stop: Integer;
+var A: TJSONArray; P: TJSONObject; Names: TStringList; S, Name: string; I: Integer;
 begin
   Identifier(Text(O,'id')); Text(O,'description');
   S:=Text(O,'os_family');
@@ -77,9 +79,7 @@ begin
   if ((Family='Windows') and (S<>'cmd') and (S<>'powershell')) or
     ((Family='Mac') and (S<>'terminal')) then raise Exception.Create('Terminale non valido per la famiglia OS');
   Required(O,'requires_admin',jtBoolean); Required(O,'requires_internet',jtBoolean);
-  S:=Text(O,'risk');
-  if (S<>'low') and (S<>'medium') and (S<>'high') and (S<>'critical') then
-    raise Exception.Create('Rischio non valido');
+  CatalogRisk(O);
   StringArray(O,'prerequisites',False); StringArray(O,'keywords',False); StringArray(O,'symptoms',False);
   if O.Find('sources')<>nil then StringArray(O,'sources',True);
   A:=TJSONArray(Required(O,'parameters',jtArray)); Names:=TStringList.Create;
@@ -90,20 +90,27 @@ begin
       if Names.IndexOf(Name)>=0 then raise Exception.Create('Parametro duplicato: '+Name);
       Names.Add(Name); Text(P,'description'); Required(P,'required',jtBoolean); Required(P,'default',jtString);
     end;
-    S:=O.Get('command','');
-    while S<>'' do begin
-      Start:=Pos('{{',S); Stop:=Pos('}}',S);
-      if (Start=0) and (Stop=0) then Break;
-      if (Start=0) or (Stop<Start+2) then raise Exception.Create('Segnaposto parametro non valido');
-      Name:=Copy(S,Start+2,Stop-Start-2);
-      if Names.IndexOf(Name)<0 then raise Exception.Create('Parametro non dichiarato: '+Name);
-      Delete(S,1,Stop+1);
-    end;
+    ValidateFMTemplate(O.Get('command',''),Names);
   finally Names.Free; end;
 end;
 
 procedure ValidateCommandDefinition(Item: TJSONObject);
 begin ValidateItem(Item,Item.Get('os_family',''),False); end;
+procedure ValidateProcedureDefinition(Item: TJSONObject);
+begin ValidateItem(Item,'',True); end;
+function CatalogRisk(Item: TJSONObject): Boolean;
+var V: TJSONData; S: string;
+begin
+  V:=Item.Find('risk');
+  if V=nil then raise Exception.Create('Rischio mancante');
+  if V.JSONType=jtBoolean then Exit(V.AsBoolean);
+  if V.JSONType=jtString then begin
+    S:=V.AsString;
+    if S='low' then Exit(False);
+    if (S='medium') or (S='high') or (S='critical') then Exit(True);
+  end;
+  raise Exception.Create('Rischio non valido');
+end;
 function CatalogCompatible(Item: TJSONObject; const Family, Version: string; out Reason: string): Boolean;
 var A: TJSONArray; I: Integer;
 begin
@@ -162,9 +169,16 @@ procedure TCatalog.Load(const Directory: string);
 var I,J: Integer; P,C: TJSONObject; A: TJSONArray;
 begin
   FCommands.Clear; FProcedures.Clear; FIssues.Clear;
+  if FileExistsUTF8(IncludeTrailingPathDelimiter(Directory)+'.fm-catalog-transaction.json') then begin
+    FIssues.Add('Catalogo: transazione incompleta. Aprire CATALOGO per il recupero prima di importare comandi.'); Exit;
+  end;
   LoadFile(IncludeTrailingPathDelimiter(Directory)+'windows.json','Windows',False);
   LoadFile(IncludeTrailingPathDelimiter(Directory)+'macos.json','Mac',False);
   LoadFile(IncludeTrailingPathDelimiter(Directory)+'procedure.json','',True);
+  if FileExistsUTF8(IncludeTrailingPathDelimiter(Directory)+'.fm-catalog-transaction.json') then begin
+    FCommands.Clear; FProcedures.Clear; FIssues.Clear;
+    FIssues.Add('Catalogo: transazione in corso o incompleta. Riaprire dopo il recupero.'); Exit;
+  end;
   for I:=0 to ProcedureCount-1 do begin
     P:=StandardProcedure(I); A:=TJSONArray(P.Find('command_ids'));
     for J:=0 to A.Count-1 do begin

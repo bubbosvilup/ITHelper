@@ -85,7 +85,7 @@ begin
     Context.PowerShellPath:=''; Inspect; Check(Blocks.Count>0,'PowerShell assente accettato'); Context.PowerShellPath:=ParamStrUTF8(0);
     Fresh('win-admin-info'); Inspect; Check((Blocks.Count=0) and (Confirmations.Count>0),'High senza conferma');
     Request:=PrepareLaunch(C,Context); Check(Request.Elevated and (Request.Verb='runas'),'Elevazione Vista+');
-    C.Strings['risk']:='critical'; Inspect; Check(Confirmations.Count>0,'Critical senza conferma');
+    C.Delete('risk'); C.Add('risk','critical'); Inspect; Check(Confirmations.Count>0,'Critical senza conferma');
     Context.Major:=5; Context.Version:='XP'; Context.IsAdmin:=False; Inspect('XP'); Check(Blocks.Count>0,'XP account standard elevato come UAC');
     Context.IsAdmin:=True; TJSONArray(C.Find('os_versions')).Add('XP'); Inspect('XP'); Check(Blocks.Count=0,Blocks.Text);
     Request:=PrepareLaunch(C,Context); Check(not Request.Elevated and (Request.Verb='open'),'runas UAC usato su XP');

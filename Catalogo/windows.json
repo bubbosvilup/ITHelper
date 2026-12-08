@@ -19,7 +19,7 @@
       ],
       "requires_admin": false,
       "requires_internet": false,
-      "risk": "low",
+      "risk": false,
       "keywords": [
         "versione",
         "legacy",
@@ -52,7 +52,7 @@
       ],
       "requires_admin": false,
       "requires_internet": false,
-      "risk": "low",
+      "risk": false,
       "keywords": [
         "utente",
         "identità",
@@ -84,7 +84,7 @@
       ],
       "requires_admin": false,
       "requires_internet": false,
-      "risk": "low",
+      "risk": false,
       "keywords": [
         "collaudo",
         "M05",
@@ -114,7 +114,7 @@
       ],
       "requires_admin": false,
       "requires_internet": false,
-      "risk": "low",
+      "risk": false,
       "keywords": [
         "collaudo",
         "M05",
@@ -175,7 +175,7 @@
       ],
       "requires_admin": false,
       "requires_internet": false,
-      "risk": "low",
+      "risk": false,
       "keywords": [
         "collaudo",
         "M05",
@@ -211,7 +211,7 @@
       ],
       "requires_admin": false,
       "requires_internet": false,
-      "risk": "low",
+      "risk": false,
       "keywords": [
         "collaudo",
         "M05",
@@ -253,7 +253,7 @@
       ],
       "requires_admin": true,
       "requires_internet": false,
-      "risk": "high",
+      "risk": true,
       "keywords": [
         "collaudo",
         "M05",

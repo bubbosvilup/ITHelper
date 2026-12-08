@@ -8,6 +8,7 @@ function SystemDirectory: string;
 function CurrentUserDirectory: string;
 function HarmlessCommand: string;
 function WindowsPowerShellPath: string;
+function IsWow64Host: Boolean;
 function PowerShellAvailable: Boolean;
 function OpenHarmlessTerminal(OwnerWindow: PtrUInt = 0): string;
 
@@ -50,11 +51,25 @@ begin
   {$IFDEF MSWINDOWS}Result := 'ver';{$ELSE}Result := 'sw_vers';{$ENDIF}
 end;
 
+function IsWow64Host: Boolean;
+{$IFDEF MSWINDOWS}
+type TQuery = function(Process: THandle; var Wow64: BOOL): BOOL; stdcall;
+var Query: TQuery; Value: BOOL;
+begin
+  Result:=False; Query:=TQuery(GetProcAddress(GetModuleHandle('kernel32.dll'),'IsWow64Process'));
+  Value:=False; if Assigned(Query) and Query(GetCurrentProcess,Value) then Result:=Value;
+end;
+{$ELSE}begin Result:=False; end;{$ENDIF}
 function WindowsPowerShellPath: string;
+{$IFDEF MSWINDOWS}var Buffer: array[0..32767] of WideChar; Count: UINT;{$ENDIF}
 begin
   Result := '';
   {$IFDEF MSWINDOWS}
-  Result := IncludeTrailingPathDelimiter(SystemDirectory) + 'WindowsPowerShell\v1.0\powershell.exe';
+  if IsWow64Host then begin
+    Count:=GetWindowsDirectoryW(@Buffer[0],Length(Buffer));
+    if (Count=0) or (Count>=Length(Buffer)) then Exit;
+    Result:=IncludeTrailingPathDelimiter(UTF8Encode(UnicodeString(PWideChar(@Buffer[0]))))+'Sysnative\WindowsPowerShell\v1.0\powershell.exe';
+  end else Result := IncludeTrailingPathDelimiter(SystemDirectory) + 'WindowsPowerShell\v1.0\powershell.exe';
   if not FileExistsUTF8(Result) then Result := '';
   {$ENDIF}
 end;

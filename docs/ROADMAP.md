@@ -9,8 +9,8 @@
 | M03 | Area di lavoro e card | R2 collaudata e approvata dal proprietario; consolidata su origin/main a 87f146c, incluso il checkpoint locale becd81b |
 | M04 | Catalogo, ricerca e importazione | Approvata dal proprietario e consolidata su origin/main al checkpoint 4d1923f |
 | M05 | Esecuzione nativa e risoluzione parametri | Consolidata su origin/main a 7e58697; collaudo manuale positivo salvo whoami R2, con test console positivo e verifica manuale pendente |
-| M06 | Esportazione TXT della lavorazione | Implementata su feature/m06-export, build/test console mirato superati; collaudo manuale pendente, nessun commit/push/merge |
-| M07 | Comandi e procedure personalizzate | Non iniziata |
+| M06 | Esportazione TXT della lavorazione | Approvata dopo esclusione del rumore degli spostamenti, consolidata su origin/main a f02ffea |
+| M07 | Comandi e procedure personalizzate | M07 e R2 consolidate in main su autorizzazione del proprietario; build i386 e test console pertinenti superati, collaudo manuale delle ultime modifiche pendente |
 | M08 | Tagliando PC | Non iniziata |
 | M09 | Collaudo multipiattaforma e distribuzione portable | Non iniziata |
 

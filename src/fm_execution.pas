@@ -7,7 +7,7 @@ type
   public
     Family, Version, Signature, CmdPath, PowerShellPath: string;
     Major, OEMCodePage: Integer;
-    IsAdmin: Boolean;
+    IsAdmin,PowerShellNative64: Boolean;
     Paths: TStringList;
     constructor Create;
     destructor Destroy; override;
@@ -21,6 +21,7 @@ type
   TLaunchResult = record
     Accepted: Boolean;
     Detail: string;
+    ProcessHandle: PtrUInt;
   end;
   TLaunchFunction = function(const Request: TLaunchRequest; Owner: PtrUInt): TLaunchResult;
 function ReadExecutionContext: TExecutionContext;
@@ -34,8 +35,10 @@ function PrepareLaunch(Card: TJSONObject; Context: TExecutionContext): TLaunchRe
 procedure WriteLaunchScript(const Request: TLaunchRequest);
 function DispatchLaunch(const Request: TLaunchRequest; Owner: PtrUInt;
   Launcher: TLaunchFunction = nil): TLaunchResult;
+function LaunchPreparedCommand(const Request: TLaunchRequest; Owner: PtrUInt;
+  Launcher: TLaunchFunction = nil): TLaunchResult;
 implementation
-uses LazUTF8, LazFileUtils, base64, fm_catalog, fm_platform, fm_storage
+uses LazUTF8, LazFileUtils, base64, fm_catalog, fm_platform, fm_storage, fm_parameters, fm_script_files
   {$IFDEF MSWINDOWS}, Windows, ShellApi{$ENDIF};
 
 constructor TExecutionContext.Create;
@@ -88,6 +91,7 @@ begin
     Result.Paths.Values['app_dir']:=ExcludeTrailingPathDelimiter(DistributionDirectory);
     Result.CmdPath:=IncludeTrailingPathDelimiter(SystemDirectory)+'cmd.exe';
     Result.PowerShellPath:=WindowsPowerShellPath;
+    Result.PowerShellNative64:=(Result.PowerShellPath<>'') and IsWow64Host;
     Result.OEMCodePage:=GetOEMCP;
     // IsUserAnAdmin è disponibile su XP: nessuna presunzione di UAC su quel sistema.
     AdminProc:=TIsAdmin(GetProcAddress(GetModuleHandle('shell32.dll'),'IsUserAnAdmin'));
@@ -114,21 +118,19 @@ begin
   else raise Exception.Create('Interprete non supportato per la risoluzione.');
 end;
 function ResolveText(const Value, Terminal: string; Values: TJSONObject; QuoteValues: Boolean): string;
-var I,J: Integer; Name,S: string; V: TJSONData; Quote: Char;
+var I,N: Integer; Name,S: string; V: TJSONData; Quote: Char;
 begin
   Result:=''; I:=1; Quote:=#0;
   while I<=Length(Value) do begin
-    if Copy(Value,I,2)='{{' then begin
+    if FMPlaceholderAt(Value,I,Name,N) then begin
       if QuoteValues and (Quote<>#0) then raise Exception.Create('Collocare i segnaposto fuori dalle virgolette: FM applica il quoting.');
-      J:=I+2; while (J<Length(Value)) and (Copy(Value,J,2)<>'}}') do Inc(J);
-      if Copy(Value,J,2)<>'}}' then raise Exception.Create('Segnaposto non chiuso.');
-      Name:=Copy(Value,I+2,J-I-2); V:=Values.Find(Name);
-      if V=nil then Result:=Result+Copy(Value,I,J+2-I)
+      V:=Values.Find(Name);
+      if V=nil then Result:=Result+Copy(Value,I,N)
       else begin
         if V.JSONType<>jtString then raise Exception.Create('Valore parametro non testuale: '+Name);
         S:=V.AsString; if QuoteValues then S:=Literal(S,Terminal); Result:=Result+S;
       end;
-      I:=J+2; Continue;
+      Inc(I,N); Continue;
     end;
     if QuoteValues then begin
       if ((Terminal='cmd') and (Value[I]='^')) or ((Terminal='powershell') and (Value[I]='`') and (Quote<>'''')) then begin
@@ -178,12 +180,22 @@ begin
   if Trim(V.AsString)='' then Exit(Definition.Get('required',True));
   Result:=IsPathParameter(Name) and ((Copy(V.AsString,1,2)='\\') or not DirectoryExistsUTF8(V.AsString));
 end;
+function ProbePath(const Path,Terminal: string; Context: TExecutionContext): string;
+var Prefix: string;
+begin
+  Result:=Path;
+  if (Terminal<>'powershell') or not Context.PowerShellNative64 then Exit;
+  Prefix:=IncludeTrailingPathDelimiter(Context.Paths.Values['windows_dir'])+'System32';
+  if CompareText(Path,Prefix)=0 then Result:=IncludeTrailingPathDelimiter(Context.Paths.Values['windows_dir'])+'Sysnative'
+  else if CompareText(Copy(Path,1,Length(Prefix)+1),Prefix+'\')=0 then
+    Result:=IncludeTrailingPathDelimiter(Context.Paths.Values['windows_dir'])+'Sysnative\'+Copy(Path,Length(Prefix)+2,Length(Path));
+end;
 procedure CheckExecution(Card: TJSONObject; const JobFamily, JobVersion: string;
   Context: TExecutionContext; Blocks, Confirmations: TStrings);
 const NativePrerequisiteParameters: array[0..4] of string =
   ('system_drive','windows_dir','system_dir','temp_dir','app_dir');
 var Reason,Terminal,Command,Name,S,Kind: string; A: TJSONArray; Values,P: TJSONObject;
-  V: TJSONData; I,Sep: Integer;
+  V: TJSONData; I,Sep: Integer; Declared: TStringList;
 begin
   if Context.Family<>'Windows' then begin Blocks.Add('Esecuzione macOS non approvata: M00b non implementata.'); Exit; end;
   if (Card.Find('os_versions')=nil) or (Card.Find('risk')=nil) or (Card.Find('parameters')=nil) or
@@ -201,8 +213,14 @@ begin
   if (S='') or not FileExistsUTF8(S) then Blocks.Add('Interprete non disponibile: '+Terminal);
   Command:=Card.Get('current_command','');
   if Trim(Command)='' then Blocks.Add('Comando vuoto.');
-  if (Pos(#0,Command)>0) or (Length(Command)>65536) then Blocks.Add('Comando non valido o troppo lungo (massimo 64 KiB).');
-  if (Pos('{{',Command)>0) or (Pos('}}',Command)>0) then Blocks.Add('Parametri non risolti nel comando.');
+  if (Pos(#0,Command)>0) or ((Terminal='cmd') and (Length(Command)>65536)) or
+    (Length(Command)>1048576) then Blocks.Add('Comando non valido o oltre i limiti di persistenza (CMD 64 KiB, PowerShell 1 MiB).');
+  Declared:=TStringList.Create;
+  try
+    A:=TJSONArray(Card.Find('parameters')); for I:=0 to A.Count-1 do Declared.Add(TJSONObject(A[I]).Get('name',''));
+    try ValidateFMTemplate(Command,Declared); except on E: Exception do Blocks.Add(E.Message); end;
+    if HasFMPlaceholder(Command) then Blocks.Add('Parametri non risolti nel comando.');
+  finally Declared.Free; end;
   Values:=ParameterValues(Card);
   try
     A:=TJSONArray(Card.Find('parameters'));
@@ -217,7 +235,7 @@ begin
       except on E: Exception do Blocks.Add('Parametro non valido '+Name+': '+E.Message); end;
       if IsPathParameter(Name) then begin
         if Copy(S,1,2)='\\' then Blocks.Add(UTF8String('Parametro UNC non verificato in modalità offline: ')+Name)
-        else if not DirectoryExistsUTF8(S) then Blocks.Add('Directory parametro non disponibile: '+Name+' = '+S);
+        else if not DirectoryExistsUTF8(ProbePath(S,Terminal,Context)) then Blocks.Add('Directory parametro non disponibile: '+Name+' = '+S);
       end;
     end;
     // Copia transitoria: i prerequisiti possono usare parametri assenti dal comando
@@ -231,22 +249,20 @@ begin
     for I:=0 to A.Count-1 do begin
       S:=ResolveText(A[I].AsString,Terminal,Values,False);
       if S='interpreter' then Continue; // Verificato sopra, non presunto.
-      if (Pos('{{',S)>0) or (Pos('}}',S)>0) then begin
+      if HasFMPlaceholder(S) then begin
         Blocks.Add('Parametro non risolto nel prerequisito: '+S); Continue;
       end;
       Sep:=Pos(':',S); Kind:=Copy(S,1,Sep-1);
       if (Kind='file') or (Kind='directory') then begin
         S:=Copy(S,Sep+1,Length(S));
-        if (Copy(S,1,2)='\\') or ((Kind='file') and not FileExistsUTF8(S)) or
-          ((Kind='directory') and not DirectoryExistsUTF8(S)) then Blocks.Add('Prerequisito non soddisfatto: '+Kind+':'+S);
+        if (Copy(S,1,2)='\\') or ((Kind='file') and not FileExistsUTF8(ProbePath(S,Terminal,Context))) or
+          ((Kind='directory') and not DirectoryExistsUTF8(ProbePath(S,Terminal,Context))) then Blocks.Add('Prerequisito non soddisfatto: '+Kind+':'+S);
       end else Confirmations.Add('Prerequisito NON verificato automaticamente: '+S);
     end;
   finally Values.Free; end;
   if Card.Get('requires_admin',False) and (Context.Major<6) and not Context.IsAdmin then
     Blocks.Add('Su XP serve un account amministrativo già autorizzato; UAC non disponibile. FM non raccoglie credenziali.');
-  S:=Card.Get('risk','');
-  if (S='high') or (S='critical') then Confirmations.Add('Rischio '+S+': confermare il comando effettivo.');
-  if (S<>'low') and (S<>'medium') and (S<>'high') and (S<>'critical') then Blocks.Add('Livello di rischio non valido.');
+  if CatalogRisk(Card) then Confirmations.Add('Operazione a rischio: confermare il comando effettivo.');
   if Command<>Card.Get('resolved_command',Card.Get('original_command','')) then
     Confirmations.Add('Testo modificato dal tecnico: il rischio del catalogo non è più sufficiente. Confermare il testo.');
   if Card.Get('requires_internet',False) then Confirmations.Add('Richiede Internet: connettività NON verificata da FM.');
@@ -310,7 +326,12 @@ begin
   end else if Card.Get('terminal','')='powershell' then begin
     Result.Interpreter:=Context.PowerShellPath; Result.Encoding:='UTF-16LE Base64';
     Result.Parameters:='-NoLogo -NoProfile -NoExit -EncodedCommand '+EncodeStringBase64(UTF16Bytes(Result.Command));
-    if Length(Result.Parameters)>30000 then raise Exception.Create('Comando PowerShell troppo lungo per EncodedCommand.');
+    if Length(Result.Parameters)>30000 then begin
+      if CreateGUID(G)<>0 then raise Exception.Create('ID script non disponibile.');
+      Result.ScriptRelative:='EsecuzioniPS\fm-'+LowerCase(Copy(GUIDToString(G),2,36))+'\comando.ps1';
+      Result.Encoding:='UTF-8 BOM, file protetto'; Result.ScriptBytes:=#$EF#$BB#$BF+UTF8String(Result.Command);
+      Result.Parameters:='-NoLogo -NoProfile -NoExit -File "'+IncludeTrailingPathDelimiter(Result.WorkingDirectory)+Result.ScriptRelative+'"';
+    end;
   end else raise Exception.Create('Interprete non supportato.');
 end;
 procedure WriteLaunchScript(const Request: TLaunchRequest);
@@ -318,6 +339,7 @@ procedure WriteLaunchScript(const Request: TLaunchRequest);
 var Dir,Path: string; W: UnicodeString; H: THandle; Written,Attr: DWORD;
 begin
   if Request.ScriptRelative='' then Exit;
+  if LowerCase(ExtractFileExt(Request.ScriptRelative))='.ps1' then raise Exception.Create('Script PowerShell: usare l’avvio protetto con gestione della durata.');
   Dir:=IncludeTrailingPathDelimiter(Request.WorkingDirectory)+'Esecuzioni';
   W:=UTF8Decode(Dir); Attr:=GetFileAttributesW(PWideChar(W));
   if (Attr<>INVALID_FILE_ATTRIBUTES) and ((Attr and FILE_ATTRIBUTE_REPARSE_POINT)<>0) then
@@ -339,28 +361,47 @@ function NativeLaunch(const Request: TLaunchRequest; Owner: PtrUInt): TLaunchRes
 {$IFDEF MSWINDOWS}
 var Exe,Params,Dir,Verb: UnicodeString; Code: PtrInt; Err: DWORD; Info: SHELLEXECUTEINFOW;
 begin
-  Result.Accepted:=False; Exe:=UTF8Decode(Request.Interpreter); Params:=UTF8Decode(Request.Parameters);
+  Result:=Default(TLaunchResult); Exe:=UTF8Decode(Request.Interpreter); Params:=UTF8Decode(Request.Parameters);
   Dir:=UTF8Decode(Request.WorkingDirectory); Verb:=UTF8Decode(Request.Verb);
-  if Request.Elevated then begin
+  Result.Detail:='Richiesta accettata dalla shell; completamento e risultato del comando NON verificati.';
+  if Request.Elevated or (LowerCase(ExtractFileExt(Request.ScriptRelative))='.ps1') then begin
     FillChar(Info,SizeOf(Info),0); Info.cbSize:=SizeOf(Info); Info.Wnd:=HWND(Owner);
-    Info.fMask:=SEE_MASK_FLAG_NO_UI; Info.lpVerb:=PWideChar(Verb); Info.lpFile:=PWideChar(Exe);
+    Info.fMask:=SEE_MASK_FLAG_NO_UI;
+    if LowerCase(ExtractFileExt(Request.ScriptRelative))='.ps1' then Info.fMask:=Info.fMask or SEE_MASK_NOCLOSEPROCESS or $00000100; // SEE_MASK_NOASYNC (XP+).
+    Info.lpVerb:=PWideChar(Verb); Info.lpFile:=PWideChar(Exe);
     Info.lpParameters:=PWideChar(Params); Info.lpDirectory:=PWideChar(Dir); Info.nShow:=SW_SHOWNORMAL;
     // ExW solo per runas: GetLastError distingue ERROR_CANCELLED dal rifiuto generico.
     if not ShellExecuteExW(@Info) then begin
       Err:=GetLastError;
       if Err=ERROR_CANCELLED then Result.Detail:='Elevazione rifiutata dal tecnico (1223).'
-      else Result.Detail:='Avvio elevato fallito: '+IntToStr(Err)+' '+SysErrorMessage(Err);
+      else Result.Detail:='Avvio ShellExecuteExW fallito: '+IntToStr(Err)+' '+SysErrorMessage(Err);
       Exit;
     end;
+    Result.ProcessHandle:=PtrUInt(Info.hProcess);
   end else begin
     Code:=PtrInt(ShellExecuteW(HWND(Owner),PWideChar(Verb),PWideChar(Exe),PWideChar(Params),PWideChar(Dir),SW_SHOWNORMAL));
     if Code<=32 then begin Result.Detail:='ShellExecuteW/open: errore shell '+IntToStr(Code); Exit; end;
   end;
-  Result.Accepted:=True; Result.Detail:='Richiesta accettata dalla shell; completamento e risultato del comando NON verificati.';
+  Result.Accepted:=True;
 end;
 {$ELSE}
 begin Result.Accepted:=False; Result.Detail:='Esecuzione macOS non approvata.'; end;
 {$ENDIF}
 function DispatchLaunch(const Request: TLaunchRequest; Owner: PtrUInt; Launcher: TLaunchFunction): TLaunchResult;
 begin if Assigned(Launcher) then Result:=Launcher(Request,Owner) else Result:=NativeLaunch(Request,Owner); end;
+function LaunchPreparedCommand(const Request: TLaunchRequest; Owner: PtrUInt; Launcher: TLaunchFunction): TLaunchResult;
+var Script: TProtectedScript;
+begin
+  if LowerCase(ExtractFileExt(Request.ScriptRelative))<>'.ps1' then begin
+    WriteLaunchScript(Request); Exit(DispatchLaunch(Request,Owner,Launcher));
+  end;
+  Script:=TProtectedScript.Create(Request.WorkingDirectory,Request.ScriptRelative,Request.ScriptBytes);
+  try
+    Script.Verify(Request.ScriptBytes); Result:=DispatchLaunch(Request,Owner,Launcher);
+    if Result.Accepted then begin
+      Script.TrackProcess(Result.ProcessHandle); Script:=nil;
+      if Result.ProcessHandle=0 then Result.Detail:=Result.Detail+' Handle interprete mancante: file trattenuto, chiusura FM bloccata per sicurezza.';
+    end else if not Script.DiscardUnused then Result.Detail:=Result.Detail+' File temporaneo residuo da verificare: '+Script.Path;
+  finally Script.Free; end;
+end;
 end.

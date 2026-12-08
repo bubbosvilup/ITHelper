@@ -24,6 +24,7 @@ type
   end;
 function CatalogDirectory: string;
 function CatalogCompatible(Item: TJSONObject; const Family, Version: string; out Reason: string): Boolean;
+procedure ValidateCommandDefinition(Item: TJSONObject);
 implementation
 uses jsonparser, jsonscanner, LazUTF8, LazFileUtils, fm_storage, fm_board_data;
 
@@ -101,6 +102,8 @@ begin
   finally Names.Free; end;
 end;
 
+procedure ValidateCommandDefinition(Item: TJSONObject);
+begin ValidateItem(Item,Item.Get('os_family',''),False); end;
 function CatalogCompatible(Item: TJSONObject; const Family, Version: string; out Reason: string): Boolean;
 var A: TJSONArray; I: Integer;
 begin

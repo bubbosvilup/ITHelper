@@ -1,17 +1,20 @@
 # Ferrum Machina (FM)
 
-## Protocollo corrente — M05
+## Protocollo corrente — M06
 
 Queste regole prevalgono sulle precedenti istruzioni di collaudo grafico:
+- M05 collaudata positivamente dal proprietario, eccetto whoami corretto in R2: relativo collaudo manuale ancora pendente. Autorizzati commit, integrazione e push ordinario M05 dopo build e test console mirato, poi feature/m06-export dal checkpoint remoto verificato. Nessun force push.
+- Autorizzata soltanto M06: riepilogo TXT offline dallo stato in memoria, nella cartella del JSON, senza effetti su JSON/stati. Nessun commit/push/merge M06; non iniziare M07 o M00b. Le autorizzazioni M06 prevalgono sui divieti storici sotto.
 - M04 approvata dal proprietario: autorizzati commit, integrazione e push ordinario su main, quindi feature/m05-execution dal checkpoint remoto verificato. Nessun force push o riscrittura della cronologia.
 - Autorizzata soltanto M05: esecuzione nativa esplicita Windows, parametri, controlli e storico; riutilizzare ShellExecuteW approvata. Nessun commit/push/merge M05; M06 e M00b non iniziate. Nessuna esecuzione reale di comandi amministrativi o di manutenzione nei test; solo console mirate senza avviare terminali/GUI.
+- Checkpoint M04 verificato su origin/main: 4d1923f2b910a1fe64faca77ca5b3aaadd75393a. Branch corrente feature/m05-execution, modifiche M05 per revisione. Leggere docs/M05_EXECUTION.md e docs/M05_REPORT.md. ShellExecuteW/open riutilizzata per l'avvio normale; ExW/runas solo per l'elevazione e relativo rifiuto. Mac bloccato fino a M00b; nessun esito assegnato automaticamente.
 - Vietati Computer Use, interazione automatica con il desktop, simulazione di mouse/tastiera e acquisizione di screenshot.
 - Non avviare GUI per collaudi, neppure tramite test automatici che mostrano finestre.
 - Collaudi grafici e funzionali manuali esclusivamente al proprietario.
 - Eseguire soltanto compilazione e test automatici rapidi e pertinenti senza GUI; evitare regressioni ridondanti ed evidenze/report eccessivi.
 - M03 R2 collaudata e approvata dal proprietario: autorizzati commit, integrazione e push ordinario su main, preservando il checkpoint locale becd81b e senza riscrivere la cronologia.
-- Dopo verifica del checkpoint su origin/main creare feature/m04-catalog. Autorizzata soltanto M04: cataloghi JSON esterni, validazione, ricerca, compatibilità, procedure e importazione con snapshot indipendenti. Nessun commit, push o merge delle modifiche M04; M05 e M00b non iniziate.
-- Checkpoint M03 R2 verificato su origin/main: 87f146caa4f9a2f423d19b775a78fe75bad88767 (include becd81b). Branch corrente feature/m04-catalog. Leggere docs/M04_CATALOG.md e docs/M04_REPORT.md per schema, limiti e collaudo; modifiche M04 in revisione, Esegui disabilitato.
+- Autorizzazione storica M04, superata dalla M05 sopra: cataloghi JSON esterni, validazione, ricerca, compatibilità, procedure e importazione con snapshot indipendenti, inizialmente senza commit/push/merge.
+- Checkpoint M03 R2 verificato su origin/main: 87f146caa4f9a2f423d19b775a78fe75bad88767 (include becd81b). Branch storico feature/m04-catalog; docs/M04_CATALOG.md e docs/M04_REPORT.md descrivono quella revisione. M04 ora approvata e consolidata come indicato sopra.
 - Non ripetere i collaudi manuali M03 già registrati; documentare sinteticamente verifiche automatiche e limiti residui.
 
 Leggere `docs/PROJECT_SPECIFICATION.md`, `docs/ROADMAP.md` e `docs/M00_REPORT.md` prima di intervenire.

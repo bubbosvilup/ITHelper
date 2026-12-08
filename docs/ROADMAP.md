@@ -7,8 +7,8 @@
 | M01 | Menu principale da descrizione testuale autorizzata | Approvata e consolidata su origin/main: 7ba3a052c102d04782d7ee0e1975d0a865aadcf1 |
 | M02 | Gestione lavorazioni | Approvata, consolidata in main al checkpoint 9ccf29d |
 | M03 | Area di lavoro e card | R2 collaudata e approvata dal proprietario; consolidata su origin/main a 87f146c, incluso il checkpoint locale becd81b |
-| M04 | Catalogo, ricerca e importazione | Implementata su feature/m04-catalog, build e test console superati; collaudo manuale pendente, nessun commit/push/merge |
-| M05 | Esecuzione nativa e risoluzione parametri | Non iniziata |
+| M04 | Catalogo, ricerca e importazione | Approvata dal proprietario e consolidata su origin/main al checkpoint 4d1923f |
+| M05 | Esecuzione nativa e risoluzione parametri | Implementata su feature/m05-execution; build e test console con avviatore fittizio superati, collaudo pratico pendente; nessun commit/push/merge |
 | M06 | Esportazione TXT della lavorazione | Non iniziata |
 | M07 | Comandi e procedure personalizzate | Non iniziata |
 | M08 | Tagliando PC | Non iniziata |

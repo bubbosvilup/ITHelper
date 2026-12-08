@@ -27,6 +27,11 @@ var C: TCatalog; M: TBoardModel; J: TJob; D,Root,P,Item: TJSONObject; A: TJSONAr
 begin
   C:=TCatalog.Create; M:=nil; J:=nil; Skipped:=TStringList.Create;
   Dir:=CatalogDirectory; W:=ReadUTF8(Dir+'windows.json'); Mac:=ReadUTF8(Dir+'macos.json'); Procedures:=ReadUTF8(Dir+'procedure.json');
+  // Fixture della suite M04: prime due voci stabili, indipendente dalle aggiunte M05.
+  Root:=TJSONObject(GetJSON(W));
+  try
+    A:=TJSONArray(Root.Find('commands')); while A.Count>2 do A.Delete(A.Count-1); W:=Root.AsJSON;
+  finally Root.Free; end;
   try
     LoadClean;
     Check(CatalogCompatible(C.FindCommand('win-ver'),'Windows','XP',Reason),'Legacy XP non riconosciuto');

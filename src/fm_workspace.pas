@@ -2,7 +2,7 @@ unit fm_workspace;
 {$mode objfpc}{$H+}{$codepage utf8}
 interface
 uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types,
-  fpjson, fm_jobs, fm_board_data, fm_catalog;
+  fpjson, fm_jobs, fm_board_data, fm_catalog, fm_execution;
 type
   TWorkspaceForm = class;
   TDragPreview = class(TCustomControl)
@@ -39,6 +39,7 @@ type
     procedure CompactClick(Sender: TObject);
     procedure CommandChanged(Sender: TObject);
     procedure CopyClick(Sender: TObject);
+    procedure ExecuteClick(Sender: TObject);
     procedure NotesClick(Sender: TObject);
     procedure StatusClick(Sender: TObject);
     procedure RemoveClick(Sender: TObject);
@@ -59,7 +60,7 @@ type
     FModel: TBoardModel;
     FCatalog: TCatalog;
     FCardControls: TList;
-    FLoading, FReturnToMenu, FDragging: Boolean;
+    FLoading, FReturnToMenu, FDragging, FExecuting: Boolean;
     FHeader, FGeneral, FInspector, FBottom: TPanel;
     FDescription: TEdit;
     FGeneralNotes, FHistory, FIndividualNotes: TMemo;
@@ -98,6 +99,7 @@ type
     procedure IndividualChanged(Sender: TObject);
     procedure HideInspector(Sender: TObject);
     procedure ImportDefinitions(Definitions: TJSONArray; ProcedureData: TJSONObject = nil);
+    procedure ExecuteCard(Card: TCommandCard);
     procedure RebuildAsync(Data: PtrInt);
   public
     constructor CreateForJob(TheOwner: TComponent; Job: TJob);
@@ -193,6 +195,22 @@ begin
   Result := TButton.Create(Owner); Result.Parent := Parent; Result.Caption := Text;
   Result.SetBounds(X,Y,W,H); Result.OnClick := Handler;
 end;
+function ConfirmExecution(const Reasons, Command: string): Boolean;
+var Dialog: TForm; Memo: TMemo; Footer: TPanel; Button: TButton;
+begin
+  Dialog:=TForm.CreateNew(nil);
+  try
+    Dialog.Caption:='Conferma comando effettivo'; Dialog.Position:=poScreenCenter;
+    Dialog.ClientWidth:=640; Dialog.ClientHeight:=400; Dialog.Constraints.MinWidth:=400; Dialog.Constraints.MinHeight:=260;
+    Footer:=TPanel.Create(Dialog); Footer.Parent:=Dialog; Footer.BevelOuter:=bvNone; Footer.Height:=44; Footer.Align:=alBottom;
+    Button:=TButton.Create(Dialog); Button.Parent:=Footer; Button.Caption:='Annulla'; Button.Align:=alRight; Button.Width:=100; Button.ModalResult:=mrCancel; Button.Cancel:=True;
+    Button:=TButton.Create(Dialog); Button.Parent:=Footer; Button.Caption:='Confermo ed eseguo'; Button.Align:=alRight; Button.Width:=160; Button.ModalResult:=mrYes;
+    Memo:=TMemo.Create(Dialog); Memo.Parent:=Dialog; Memo.Align:=alClient; Memo.ReadOnly:=True;
+    Memo.ScrollBars:=ssBoth; Memo.WordWrap:=False;
+    Memo.Text:=Reasons+LineEnding+'COMANDO EFFETTIVO:'+LineEnding+Command;
+    Result:=Dialog.ShowModal=mrYes;
+  finally Dialog.Free; end;
+end;
 
 constructor TCommandCard.CreateForCard(Workspace: TWorkspaceForm; Data: TJSONObject);
 var Category: TLabel; B: TButton; Badge: TCircleButton; Index: Integer; TextColor: TColor;
@@ -228,9 +246,13 @@ begin
   FCommand.Font.Name := 'Courier New'; FCommand.Font.Size := 9;
   FCommand.Color := clWhite; FCommand.Font.Color := clBlack;
   FCommand.Text := Data.Get('current_command',''); FCommand.OnChange := @CommandChanged;
-  B := ButtonAt(Self,Self,'Esegui',12,116,90,26,nil); B.Enabled := False;
+  B := ButtonAt(Self,Self,'Esegui',12,116,90,26,@ExecuteClick);
+  B.Enabled:=(Data.Get('os_family','')='Windows') and (Data.Find('os_versions')<>nil) and (Data.Find('risk')<>nil);
+  {$IFNDEF MSWINDOWS}B.Enabled:=False;{$ENDIF}
   FExecuteButton:=B;
-  B.Hint := 'Esecuzione non disponibile; prevista in M05.'; B.ShowHint := True;
+  if B.Enabled then B.Hint:='Esecuzione esplicita sulla macchina corrente, con controlli preventivi'
+  else B.Hint:='Esecuzione non disponibile per card Mac/DEMO o prive dei metadati.';
+  B.ShowHint := True;
   FCopyButton:=ButtonAt(Self,Self,'Copia',110,116,80,26,@CopyClick);
   FDescription:=LabelAt(Self,Self,Data.Get('description',''),12,148,CardWidth-24,50,TextColor);
   FDescription.Font.Size:=8;
@@ -288,6 +310,8 @@ begin
   try Clipboard.AsText := FCommand.Text;
   except on E: Exception do MessageDlg('Copia non riuscita',E.Message,mtError,[mbOK],0); end;
 end;
+procedure TCommandCard.ExecuteClick(Sender: TObject);
+begin FWorkspace.ExecuteCard(Self); end;
 procedure TCommandCard.NotesClick(Sender: TObject); begin FWorkspace.ShowDetails(FID,True); end;
 procedure TCommandCard.StatusClick(Sender: TObject); begin FWorkspace.ShowDetails(FID,False); end;
 procedure TCommandCard.RemoveClick(Sender: TObject);
@@ -535,7 +559,7 @@ begin
   List.Canvas.FillRect(ARect); List.Canvas.TextOut(ARect.Left+3,ARect.Top,List.Items[Index]);
 end;
 procedure TWorkspaceForm.ImportDefinitions(Definitions: TJSONArray; ProcedureData: TJSONObject);
-var I: Integer; Duplicate: Boolean; IDs: TStringList; ID: string;
+var I: Integer; Duplicate: Boolean; IDs: TStringList; ID: string; Context: TExecutionContext;
 begin
   if Definitions.Count=0 then Exit;
   IDs:=TStringList.Create;
@@ -547,8 +571,80 @@ begin
     end;
     if Duplicate and (MessageDlg('Card duplicata','Sono già presenti card dello stesso comando. Importare altre istanze indipendenti?',
       mtConfirmation,[mbYes,mbNo],0)<>mrYes) then Exit;
+    Context:=ReadExecutionContext;
+    try for I:=0 to Definitions.Count-1 do AdaptDefinition(TJSONObject(Definitions[I]),Context);
+    finally Context.Free; end;
     FModel.ImportCards(Definitions,True,ProcedureData); RebuildCards; Changed;
   finally IDs.Free; end;
+end;
+procedure TWorkspaceForm.ExecuteCard(Card: TCommandCard);
+var Context: TExecutionContext; Data,P,Values: TJSONObject; Params: TJSONArray;
+  Blocks,Confirmations: TStringList; I: Integer; ParamName,Value,Command,Attempt,EventAction,Detail: string;
+  G: TGUID; Request: TLaunchRequest; LaunchResult: TLaunchResult; ChangedValues: Boolean;
+begin
+  if FExecuting then Exit;
+  FExecuting:=True;
+  Context:=nil; Values:=nil; Blocks:=TStringList.Create; Confirmations:=TStringList.Create;
+  Request:=Default(TLaunchRequest); Attempt:='';
+  try
+    try
+      CancelDrag; Context:=ReadExecutionContext; Data:=FModel.FindCard(Card.InstanceID);
+      if Data.Find('parameters')=nil then raise Exception.Create('Card priva dei metadati di esecuzione.');
+      ValidateCommandDefinition(Data);
+      Values:=ParameterValues(Data); Params:=TJSONArray(Data.Find('parameters')); ChangedValues:=False;
+      for I:=0 to Params.Count-1 do begin
+        P:=TJSONObject(Params[I]); ParamName:=P.Get('name','');
+        if not ParameterNeedsInput(P,Values) then Continue;
+        if (Values.Find(ParamName)<>nil) and (Pos('{{'+ParamName+'}}',Data.Get('current_command',''))=0) then
+          raise Exception.Create('Parametro salvato non valido: '+ParamName+'. Reinserire {{'+ParamName+'}} nella card per correggerlo esplicitamente.');
+        Value:=Context.Paths.Values[ParamName]; if Value='' then Value:=P.Get('default','');
+        Detail:=P.Get('description','')+LineEnding+'Parametro: '+ParamName;
+        if ParamName='user_profile' then Detail:=Detail+LineEnding+UTF8String('Il profilo proposto è quello di FM, non necessariamente del cliente. Confermare o correggere.');
+        if not InputQuery('Parametro da verificare',Detail,Value) then Exit;
+        if P.Get('required',True) and (Trim(Value)='') then raise Exception.Create('Parametro obbligatorio vuoto: '+ParamName);
+        if Values.Find(ParamName)<>nil then Values.Delete(ParamName); Values.Add(ParamName,Value); ChangedValues:=True;
+      end;
+      if ChangedValues then begin
+        Command:=ResolveText(Data.Get('current_command',''),Data.Get('terminal',''),Values);
+        FModel.SetExecutionParameters(Card.InstanceID,Command,Values);
+        FLoading:=True; try Card.CommandMemo.Text:=Command; finally FLoading:=False; end;
+        Changed;
+      end;
+      CheckExecution(Data,FJob.Family,FJob.Version,Context,Blocks,Confirmations);
+      if CreateGUID(G)<>0 then raise Exception.Create('ID richiesta non disponibile.'); Attempt:=GUIDToString(G);
+      if Blocks.Count>0 then begin
+        FModel.RecordExecution(Card.InstanceID,Attempt,'execution_blocked',Data.Get('current_command',''),Data.Get('terminal',''),False,Blocks.Text);
+        Changed; SavePending;
+        MessageDlg('Esecuzione bloccata',Blocks.Text,mtWarning,[mbOK],0); Exit;
+      end;
+      try Request:=PrepareLaunch(Data,Context);
+      except on E: Exception do begin
+        FModel.RecordExecution(Card.InstanceID,Attempt,'execution_blocked',Data.Get('current_command',''),Data.Get('terminal',''),False,E.Message);
+        Changed; SavePending; raise;
+      end; end;
+      if Request.Elevated then Confirmations.Add('Verrà richiesta elevazione nativa per questo comando, senza elevare FM.');
+      if Confirmations.Count>0 then
+        if not ConfirmExecution(Confirmations.Text,Request.Command) then Exit;
+      // I controlli sono ripetuti dopo i dialoghi; nessun avvio se lo storico non è salvabile.
+      Blocks.Clear; Confirmations.Clear; CheckExecution(Data,FJob.Family,FJob.Version,Context,Blocks,Confirmations);
+      if Blocks.Count>0 then raise Exception.Create(Blocks.Text);
+      FModel.RecordExecution(Card.InstanceID,Attempt,'execution_requested',Request.Command,Request.Interpreter,Request.Elevated,
+        Request.Encoding+'; '+Request.Parameters);
+      Changed; if not SavePending then Exit;
+      try
+        WriteLaunchScript(Request); LaunchResult:=DispatchLaunch(Request,PtrUInt(Handle));
+      except on E: Exception do begin LaunchResult.Accepted:=False; LaunchResult.Detail:=E.Message; end; end;
+      if LaunchResult.Accepted then EventAction:='execution_started' else EventAction:='execution_failed';
+      FModel.RecordExecution(Card.InstanceID,Attempt,EventAction,Request.Command,Request.Interpreter,Request.Elevated,LaunchResult.Detail);
+      Changed;
+      if not SavePending then begin
+        MessageDlg('Storico da salvare','La richiesta è già stata inviata alla shell; il risultato di avvio resta in memoria. Non ripetere il comando per ritentare il salvataggio.',mtWarning,[mbOK],0);
+        Exit;
+      end;
+      if not LaunchResult.Accepted then MessageDlg('Errore di avvio',LaunchResult.Detail,mtError,[mbOK],0)
+      else FSaveStatus.Caption:='Avvio accettato; esito del comando non verificato';
+    except on E: Exception do MessageDlg('Esecuzione non avviata',E.Message,mtError,[mbOK],0); end;
+  finally Values.Free; Context.Free; Blocks.Free; Confirmations.Free; FExecuting:=False; end;
 end;
 procedure TWorkspaceForm.ImportOne(Sender: TObject);
 var C: TJSONObject; A: TJSONArray; Reason: string;

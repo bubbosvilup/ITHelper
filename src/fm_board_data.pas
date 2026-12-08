@@ -42,6 +42,9 @@ type
     procedure ImportCards(Definitions: TJSONArray; AllowDuplicates: Boolean; ProcedureData: TJSONObject = nil);
     function MoveCard(const ID: string; X, Y: Integer): Boolean;
     procedure SetCommand(const ID, Value: string);
+    procedure SetExecutionParameters(const ID, Command: string; Values: TJSONObject);
+    procedure RecordExecution(const ID, AttemptID, Action, Command, Interpreter: string;
+      Elevated: Boolean; const Detail: string);
     procedure SetNotes(const ID, Value: string);
     procedure SetStatus(const ID, Value: string);
     procedure SetJobText(const Field, Value: string);
@@ -360,6 +363,23 @@ procedure TBoardModel.SetCommand(const ID, Value: string);
 var C: TJSONObject;
 begin C := FindCard(ID); if C.Get('current_command','') = Value then Exit;
   C.Strings['current_command'] := Value; C.Strings['modified_at'] := Stamp; Pending('command_changed',ID); end;
+procedure TBoardModel.SetExecutionParameters(const ID, Command: string; Values: TJSONObject);
+var C: TJSONObject;
+begin
+  SetCommand(ID,Command); C:=FindCard(ID);
+  Put(C,'parameter_values',Values.Clone); C.Strings['modified_at']:=Stamp;
+  Pending('parameters_resolved',ID);
+end;
+procedure TBoardModel.RecordExecution(const ID, AttemptID, Action, Command, Interpreter: string;
+  Elevated: Boolean; const Detail: string);
+var C,E: TJSONObject;
+begin
+  C:=FindCard(ID); FlushHistory;
+  E:=TJSONObject.Create(['at',Stamp,'action',Action,'instance_id',ID,'request_id',AttemptID,
+    'title',C.Get('title',''),'command',Command,'interpreter',Interpreter,
+    'elevation_requested',Elevated,'detail',Detail]);
+  TJSONArray(FData.Find('history')).Add(E); Touch;
+end;
 procedure TBoardModel.SetNotes(const ID, Value: string);
 var C: TJSONObject;
 begin C := FindCard(ID); if C.Get('notes','') = Value then Exit;
@@ -414,8 +434,14 @@ begin
         'card_notes_changed': Text:='Note card modificate'; 'notes_changed': Text:='Note generali modificate';
         'description_changed': Text:='Descrizione modificata';
         'card_compacted': Text:='Card compattata'; 'card_expanded': Text:='Card espansa';
+        'parameters_resolved': Text:='Parametri inseriti';
+        'execution_requested': Text:='Richiesta avvio';
+        'execution_started': Text:='Avvio accettato (esito non verificato)';
+        'execution_failed': Text:='Errore avvio';
+        'execution_blocked': Text:='Avvio bloccato dai controlli';
       end;
       Result := Result + E.Get('at','') + '  ' + Text + '  ' + E.Get('title','') + LineEnding;
+      if Pos('execution_',Action)=1 then Result:=Result+E.Get('command','')+LineEnding+E.Get('detail','')+LineEnding;
     end else Result := Result + A[I].AsJSON + LineEnding;
   end;
 end;

@@ -1,5 +1,22 @@
 # Ferrum Machina (FM)
 
+## M05 R2 — prerequisiti whoami
+
+Corretto il parametro usato solo nei prerequisiti, anche su card già salvate.
+[Report breve](docs/M05_R2.md). Portable:
+`C:\Users\be_fr\ITHelper\dist\Ferrum Machina M05 R2\FerrumMachina.exe`.
+Test console mirato: `.\scripts\test-prerequisites.ps1 -Build`.
+
+## M05 — esecuzione esplicita Windows
+
+CMD e Windows PowerShell, controlli preventivi, parametri e storico delle richieste.
+Nessuna esecuzione automatica delle procedure, acquisizione output o assegnazione esito.
+[Report/checklist](docs/M05_REPORT.md) · [Comportamento e limiti](docs/M05_EXECUTION.md).
+Portable: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M05\FerrumMachina.exe`.
+Build/test console senza terminali: `.\scripts\test-execution.ps1 -Build`.
+M04 consolidata su origin/main a `4d1923f`; M05 su `feature/m05-execution`,
+senza commit/push/merge. Le sezioni successive sono storiche.
+
 ## M04 — catalogo reale
 
 Cataloghi JSON aggiornabili in `Catalogo`, ricerca e procedure con compatibilità OS,

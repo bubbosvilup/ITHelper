@@ -10,18 +10,22 @@ procedure RejectBoard(D: TJSONObject);
 var Failed: Boolean;
 begin Failed:=False; try ValidateBoard(D); except Failed:=True; end; Check(Failed,'Banco invalido accettato'); end;
 procedure Run;
-var J: TJob; M: TBoardModel; D, C: TJSONObject; ID, ID2, Command, NoteText, Path, Before: string;
+var J: TJob; M: TBoardModel; D, C, Removed: TJSONObject; PriorHistory: TJSONArray;
+  ID, ID2, Command, NoteText, Path, Before: string;
   I, OldX, OldY, X2,Y2, HistoryCount, Bytes: Integer; Failed: Boolean; Start: QWord;
   procedure Save;
   var Doc: TJSONObject;
   begin Doc:=M.Document; try J.SaveDocument(Doc); M.Saved; finally Doc.Free; end; end;
 begin
+  Removed:=nil; PriorHistory:=nil;
   Check(not DirectoryExistsUTF8(WorkDirectory),'Usare cartella dedicata');
   J:=TJob.CreateJob('000M03','Notebook','Windows','XP'); Path:=J.Path;
   D:=J.Document; try M:=TBoardModel.Create(D); finally D.Free; end;
   try
     Check((M.Count=0) and not M.Dirty,'Banco nuovo non vuoto'); Before:=ReadUTF8(Path);
     Save; Check(ReadUTF8(Path)=Before,'Aprire M02 riscrive il file');
+    Failed:=False; try M.ImportDemo([0,0],False); except Failed:=True; end;
+    Check(Failed and (M.Count=0) and not M.Dirty,'Duplicato nel gruppo accettato o importazione parziale');
     M.ImportDemo([0],False); ID:=M.Card(0).Get('instance_id','');
     Check(TJSONObject(M.Card(0).Find('position')).Get('x',0)=24,'Prima posizione errata');
     Failed:=False; try M.ImportDemo([0],False); except Failed:=True; end;
@@ -42,8 +46,12 @@ begin
     Check(M.MoveCard(ID,1541,773),'Spostamento valido rifiutato');
     OldX:=TJSONObject(M.FindCard(ID).Find('position')).Get('x',0); OldY:=TJSONObject(M.FindCard(ID).Find('position')).Get('y',0);
     Check((OldX=1536) and (OldY=768),'Aggancio errato');
-    M.RemoveCard(ID); Check(M.CanUndo,'Annullamento non disponibile'); Save;
-    M.Free; D:=J.Document; try M:=TBoardModel.Create(D); finally D.Free; end;
+    Removed:=TJSONObject(M.FindCard(ID).Clone);
+    D:=M.Document;
+    try PriorHistory:=TJSONArray(D.Find('history').Clone); finally D.Free; end;
+    M.RemoveCard(ID); Check(M.CanUndo and (M.Count=7),'Rimozione o annullamento non disponibili'); Save;
+    FreeAndNil(M); FreeAndNil(J); J:=TJob.LoadJob(Path);
+    D:=J.Document; try M:=TBoardModel.Create(D); finally D.Free; end;
     Check(M.CanUndo,'Annullamento non persistito');
     Check(M.MoveCard(ID2,OldX,OldY),'Posizione liberata non disponibile');
     Failed:=False; try M.UndoRemoval; except Failed:=True; end;
@@ -52,6 +60,17 @@ begin
     C:=M.FindCard(ID); Check((C.Get('current_command','')=Command) and
       (C.Get('notes','')=NoteText) and (C.Get('status','')='skipped') and
       (TJSONObject(C.Find('position')).Get('x',0)=OldX),'Ripristino incompleto');
+    for I:=0 to Removed.Count-1 do
+      if Removed.Names[I]<>'modified_at' then
+        Check(C.Find(Removed.Names[I]).AsJSON=Removed.Items[I].AsJSON,
+          'Ripristino non fedele: '+Removed.Names[I]);
+    Check(not M.CanUndo,'Annullamento già consumato ancora disponibile');
+    D:=M.Document;
+    try
+      Check(TJSONArray(D.Find('history')).Count>=PriorHistory.Count+4,'Eventi rimozione/ripristino mancanti');
+      for I:=0 to PriorHistory.Count-1 do
+        Check(TJSONArray(D.Find('history'))[I].AsJSON=PriorHistory[I].AsJSON,'Storico precedente alterato');
+    finally D.Free; end;
     D:=M.Document; try HistoryCount:=TJSONArray(D.Find('history')).Count; finally D.Free; end;
     M.SetJobText('description','Banco Unicode città Ω'); Save;
     M.SetCommand(ID,Command+#10+'echo modificato'); PutRaw(Path+'.tmp','residuo');
@@ -76,6 +95,6 @@ begin
     WriteLn('OK: 50 card con note da 1 KiB: ',Bytes,' byte; importazione/validazione/salvataggio in ',GetTickCount64-Start,' ms.');
     WriteLn('OK: M02 vuoto invariato, duplicati/conferma, Unicode multilinea, quattro stati, collisioni, griglia, coordinate e istanze indipendenti.');
     WriteLn('OK: rimozione/annullamento persistente, posizione occupata, storico, riapertura completa, errori e riprova.');
-  finally M.Free; J.Free; end;
+  finally PriorHistory.Free; Removed.Free; M.Free; J.Free; end;
 end;
 begin try Run; except on E: Exception do begin WriteLn('ERRORE: ',E.Message); Halt(1); end; end; end.

@@ -1,11 +1,12 @@
 unit fm_board_data;
 {$mode objfpc}{$H+}{$codepage utf8}
 interface
-uses Classes, SysUtils, fpjson;
+uses Classes, SysUtils, Types, fpjson;
 const
   BoardGrid = 24;
   CardWidth = 360;
   CardHeight = 288;
+  CompactCardHeight = 144;
   BoardLimit = 24000;
   DemoCount = 6;
   CategoryIDs: array[0..5] of string = ('diagnostic', 'repair', 'optimization', 'cleanup', 'configuration', 'critical');
@@ -33,7 +34,9 @@ type
     function Card(Index: Integer): TJSONObject;
     function FindCard(const ID: string): TJSONObject;
     function HasCommand(const CommandID: string): Boolean;
-    function FreePosition(X, Y: Integer; const IgnoreID: string = ''): Boolean;
+    function FreePosition(X, Y: Integer; const IgnoreID: string = ''; Height: Integer = CardHeight): Boolean;
+    function CanPlaceCard(const ID: string; X,Y: Integer): Boolean;
+    function SetCompact(const ID: string; Value: Boolean): Boolean;
     procedure FirstFree(out X, Y: Integer);
     procedure ImportDemo(const Indices: array of Integer; AllowDuplicates: Boolean; AsProcedure: Boolean = False);
     function MoveCard(const ID: string; X, Y: Integer): Boolean;
@@ -55,6 +58,9 @@ function DemoCard(Index: Integer): TJSONObject;
 function CategoryIndex(const ID: string): Integer;
 function StatusIndex(const ID: string): Integer;
 function SnapBoard(Value: Integer): Integer;
+function IsCardCompact(Card: TJSONObject): Boolean;
+function EffectiveCardHeight(Card: TJSONObject): Integer;
+function BoardPreviewRect(X,Y,Height,ScrollX,ScrollY: Integer): TRect;
 procedure ValidateBoard(Document: TJSONObject);
 procedure ValidateBoardJSON(const Content: string);
 
@@ -99,10 +105,23 @@ begin
   if Result <> SnapBoard(Result) then raise Exception.Create('Coordinata fuori griglia.');
 end;
 
-function Overlap(X, Y, OtherX, OtherY: Integer): Boolean;
+function IsCardCompact(Card: TJSONObject): Boolean;
+var V: TJSONData;
+begin
+  V:=Card.Find('compact');
+  if V=nil then Exit(False);
+  if V.JSONType<>jtBoolean then raise Exception.Create('Modalità compatta non valida.');
+  Result:=V.AsBoolean;
+end;
+function EffectiveCardHeight(Card: TJSONObject): Integer;
+begin if IsCardCompact(Card) then Result:=CompactCardHeight else Result:=CardHeight; end;
+function BoardPreviewRect(X,Y,Height,ScrollX,ScrollY: Integer): TRect;
+begin Result:=Rect(X-ScrollX,Y-ScrollY,X-ScrollX+CardWidth,Y-ScrollY+Height); end;
+
+function Overlap(X, Y, Height, OtherX, OtherY, OtherHeight: Integer): Boolean;
 begin
   Result := (X < OtherX + CardWidth) and (X + CardWidth > OtherX) and
-    (Y < OtherY + CardHeight) and (Y + CardHeight > OtherY);
+    (Y < OtherY + OtherHeight) and (Y + Height > OtherY);
 end;
 
 procedure ValidateCard(C: TJSONObject);
@@ -117,6 +136,7 @@ begin
   if (CategoryIndex(C.Get('category', '')) < 0) or (StatusIndex(C.Get('status', '')) < 0) then
     raise Exception.Create('Categoria o stato card non supportato.');
   Required(C, 'requires_admin', jtBoolean);
+  IsCardCompact(C);
   Coord(C, 'x'); Coord(C, 'y');
   S := C.Get('modified_at', '');
   if (Length(S) <> 19) or (S[5] <> '-') or (S[8] <> '-') or
@@ -140,7 +160,8 @@ begin
       Other := TJSONObject(A[J]);
       if C.Get('instance_id', '') = Other.Get('instance_id', '') then
         raise Exception.Create('Identificativo istanza duplicato.');
-      if Overlap(Coord(C,'x'), Coord(C,'y'), Coord(Other,'x'), Coord(Other,'y')) then
+      if Overlap(Coord(C,'x'), Coord(C,'y'), EffectiveCardHeight(C),
+        Coord(Other,'x'), Coord(Other,'y'), EffectiveCardHeight(Other)) then
         raise Exception.Create('Card sovrapposte nel JSON: correggere o recuperare il backup.');
     end;
   end;
@@ -230,15 +251,32 @@ end;
 function TBoardModel.HasCommand(const CommandID: string): Boolean;
 var I: Integer;
 begin Result := False; for I := 0 to Count - 1 do if Card(I).Get('command_id','') = CommandID then Exit(True); end;
-function TBoardModel.FreePosition(X, Y: Integer; const IgnoreID: string): Boolean;
+function TBoardModel.FreePosition(X, Y: Integer; const IgnoreID: string; Height: Integer): Boolean;
 var I: Integer;
 begin
   Result := False;
   if (X < 0) or (Y < 0) or (X > BoardLimit) or (Y > BoardLimit) then Exit;
   for I := 0 to Count - 1 do
     if (Card(I).Get('instance_id','') <> IgnoreID) and
-      Overlap(X,Y,Coord(Card(I),'x'),Coord(Card(I),'y')) then Exit;
+      Overlap(X,Y,Height,Coord(Card(I),'x'),Coord(Card(I),'y'),EffectiveCardHeight(Card(I))) then Exit;
   Result := True;
+end;
+function TBoardModel.CanPlaceCard(const ID: string; X,Y: Integer): Boolean;
+begin
+  Result:=(X=SnapBoard(X)) and (Y=SnapBoard(Y)) and
+    FreePosition(X,Y,ID,EffectiveCardHeight(FindCard(ID)));
+end;
+function TBoardModel.SetCompact(const ID: string; Value: Boolean): Boolean;
+var C: TJSONObject; Height: Integer;
+begin
+  C:=FindCard(ID);
+  if IsCardCompact(C)=Value then Exit(True);
+  if Value then Height:=CompactCardHeight else Height:=CardHeight;
+  Result:=FreePosition(Coord(C,'x'),Coord(C,'y'),ID,Height);
+  if not Result then Exit;
+  FlushHistory;
+  Put(C,'compact',TJSONBoolean.Create(Value)); C.Strings['modified_at']:=Stamp;
+  if Value then Event('card_compacted',ID) else Event('card_expanded',ID);
 end;
 procedure TBoardModel.FirstFree(out X, Y: Integer);
 var Row, Col: Integer;
@@ -252,12 +290,16 @@ begin
   raise Exception.Create('Spazio dimostrativo esaurito.');
 end;
 procedure TBoardModel.ImportDemo(const Indices: array of Integer; AllowDuplicates: Boolean; AsProcedure: Boolean);
-var I, X, Y: Integer; C, Backup, P: TJSONObject; IDs: TJSONArray;
+var I, J, X, Y: Integer; C, Backup, P: TJSONObject; IDs: TJSONArray;
 begin
   for I := 0 to High(Indices) do begin
     if (Indices[I] < 0) or (Indices[I] >= DemoCount) then raise Exception.Create('Demo non riconosciuta.');
     if not AllowDuplicates and HasCommand('demo-' + CategoryIDs[Indices[I]]) then
       raise Exception.Create('Conferma richiesta per il duplicato.');
+    if not AllowDuplicates then
+      for J := 0 to I - 1 do
+        if Indices[J] = Indices[I] then
+          raise Exception.Create('Conferma richiesta per il duplicato nel gruppo.');
   end;
   FlushHistory; Backup := TJSONObject(FData.Clone);
   IDs := TJSONArray.Create;
@@ -281,7 +323,7 @@ function TBoardModel.MoveCard(const ID: string; X, Y: Integer): Boolean;
 var C, P: TJSONObject;
 begin
   C := FindCard(ID); X := SnapBoard(X); Y := SnapBoard(Y);
-  Result := FreePosition(X,Y,ID);
+  Result := CanPlaceCard(ID,X,Y);
   if not Result then Exit;
   P := TJSONObject(C.Find('position'));
   if (P.Get('x',0) = X) and (P.Get('y',0) = Y) then Exit;
@@ -323,7 +365,7 @@ var C: TJSONObject;
 begin
   if not CanUndo then Exit;
   C := TJSONObject(Checkpoint.Find('last_removed'));
-  if not FreePosition(Coord(C,'x'),Coord(C,'y')) then
+  if not FreePosition(Coord(C,'x'),Coord(C,'y'),'',EffectiveCardHeight(C)) then
     raise Exception.Create('Posizione originale occupata. Spostare la card che la occupa e riprovare: annullamento conservato.');
   FlushHistory; C := TJSONObject(C.Clone); C.Strings['modified_at'] := Stamp;
   Cards.Add(C); Checkpoint.Delete(Checkpoint.IndexOfName('last_removed'));
@@ -345,6 +387,7 @@ begin
         'status_changed': Text:='Esito modificato'; 'command_changed': Text:='Comando modificato';
         'card_notes_changed': Text:='Note card modificate'; 'notes_changed': Text:='Note generali modificate';
         'description_changed': Text:='Descrizione modificata';
+        'card_compacted': Text:='Card compattata'; 'card_expanded': Text:='Card espansa';
       end;
       Result := Result + E.Get('at','') + '  ' + Text + '  ' + E.Get('title','') + LineEnding;
     end else Result := Result + A[I].AsJSON + LineEnding;

@@ -1,5 +1,21 @@
 # Ferrum Machina (FM)
 
+## M03 R2
+
+Anteprima verde/rossa durante il trascinamento e card compatte/espandibili con
+stato persistente. [Report breve e checklist manuale](docs/M03_R2.md).
+Portable: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M03 R2\FerrumMachina.exe`.
+Build i386 e test console superati; collaudo grafico R2 al proprietario.
+
+## Completamento M03 precedente
+
+Banco M03 su `feature/m03-completion`, disponibile per collaudo del proprietario.
+[Nota sintetica e checklist](docs/M03_COMPLETION.md).
+Portable: `C:\Users\be_fr\ITHelper\dist\Ferrum Machina M03\FerrumMachina.exe`.
+Test automatici senza GUI: `.\scripts\test-headless.ps1` (eseguibili già compilati).
+I comandi e i report M01/M02 sotto sono riferimenti storici: il protocollo corrente
+vieta all'agente di eseguire i test che aprono finestre. Nessun commit/push/merge del completamento.
+
 Gestione lavorazioni M02, menu principale e prototipo tecnico M00a separato, Object Pascal / Lazarus LCL. Il tecnico decide, il software fornisce gli strumenti.
 
 ## Gestione lavorazioni M02

@@ -5,6 +5,16 @@ uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Graphics, Types,
   fpjson, fm_jobs, fm_board_data;
 type
   TWorkspaceForm = class;
+  TDragPreview = class(TCustomControl)
+  private
+    FAllowed, FHasTarget: Boolean;
+    FLastFrame, FLastTarget: TRect;
+  protected
+    procedure Paint; override;
+  public
+    constructor Create(TheOwner: TComponent); override;
+    procedure ShowTarget(const Frame, Target: TRect; Allowed: Boolean);
+  end;
   TCircleButton = class(TCustomControl)
   private FDocument: Boolean;
   protected
@@ -23,6 +33,10 @@ type
     FCommand: TMemo;
     FStatus: TLabel;
     FHeader: TPanel;
+    FCompactButton, FRemoveButton, FExecuteButton, FCopyButton: TButton;
+    FCategory, FDescription, FMetadata: TLabel;
+    FNotesButton, FStatesButton: TCircleButton;
+    procedure CompactClick(Sender: TObject);
     procedure CommandChanged(Sender: TObject);
     procedure CopyClick(Sender: TObject);
     procedure NotesClick(Sender: TObject);
@@ -35,6 +49,7 @@ type
   public
     constructor CreateForCard(Workspace: TWorkspaceForm; Data: TJSONObject);
     procedure RefreshStatus;
+    procedure RefreshLayout;
     property InstanceID: string read FID;
     property CommandMemo: TMemo read FCommand;
   end;
@@ -55,6 +70,12 @@ type
     FSelectedID: string;
     FDragCard: TCommandCard; FDragStart: TPoint;
     FOldX, FOldY, FDropX, FDropY: Integer;
+    FDropScrollX, FDropScrollY: Integer;
+    FPreview: TDragPreview;
+    FDragTimer: TTimer;
+    procedure PreviewTick(Sender: TObject);
+    procedure RefreshPreview;
+    procedure Deactivated(Sender: TObject);
     procedure Edited(Sender: TObject);
     procedure Changed;
     procedure Autosave(Sender: TObject);
@@ -82,12 +103,50 @@ type
     procedure BeginDragCard(Card: TCommandCard; X,Y: Integer);
     procedure UpdateDragCard(X,Y: Integer);
     procedure EndDragCard;
+    procedure CancelDrag;
     property Model: TBoardModel read FModel;
     property Surface: TScrollBox read FSurface;
     property ReturnToMenu: Boolean read FReturnToMenu;
   end;
 implementation
-uses Dialogs, Clipbrd, LCLType, fm_identity, Math, LazUTF8;
+uses Dialogs, Clipbrd, LCLType, LCLIntf, fm_identity, Math, LazUTF8;
+
+constructor TDragPreview.Create(TheOwner: TComponent);
+begin
+  inherited Create(TheOwner);
+  Visible:=False; Enabled:=False; TabStop:=False;
+end;
+procedure TDragPreview.Paint;
+begin
+  if FAllowed then Canvas.Brush.Color:=RGBToColor(0,140,0)
+  else Canvas.Brush.Color:=RGBToColor(210,0,0);
+  Canvas.FillRect(ClientRect); // Il ritaglio della finestra contiene soltanto il bordo.
+end;
+procedure TDragPreview.ShowTarget(const Frame, Target: TRect; Allowed: Boolean);
+var Border, Inner, Clip: HRGN;
+begin
+  if Visible and FHasTarget and EqualRect(Frame,FLastFrame) and
+    EqualRect(Target,FLastTarget) and (Allowed=FAllowed) then Exit;
+  FHasTarget:=False;
+  Border:=LCLIntf.CreateRectRgn(Target.Left,Target.Top,Target.Right,Target.Bottom);
+  Inner:=LCLIntf.CreateRectRgn(Target.Left+3,Target.Top+3,Target.Right-3,Target.Bottom-3);
+  Clip:=LCLIntf.CreateRectRgn(0,0,Frame.Right-Frame.Left,Frame.Bottom-Frame.Top);
+  try
+    if (Border=0) or (Inner=0) or (Clip=0) then begin Hide; Exit; end;
+    LCLIntf.CombineRgn(Border,Border,Inner,RGN_DIFF);
+    LCLIntf.CombineRgn(Border,Border,Clip,RGN_AND);
+    SetBounds(Frame.Left,Frame.Top,Frame.Right-Frame.Left,Frame.Bottom-Frame.Top);
+    // SetWindowRgn trasferisce la proprietà del bordo al sistema, anche quando è vuoto.
+    if LCLIntf.SetWindowRgn(Handle,Border,True)=0 then begin Hide; Exit; end;
+    Border:=0;
+    FAllowed:=Allowed; FLastFrame:=Frame; FLastTarget:=Target; FHasTarget:=True;
+    Show; BringToFront; Invalidate;
+  finally
+    if Border<>0 then LCLIntf.DeleteObject(Border);
+    if Inner<>0 then LCLIntf.DeleteObject(Inner);
+    if Clip<>0 then LCLIntf.DeleteObject(Clip);
+  end;
+end;
 
 constructor TCircleButton.Create(TheOwner: TComponent);
 begin
@@ -152,7 +211,11 @@ begin
   FHeader.OnKeyDown := @HeaderKey;
   B := ButtonAt(Self,FHeader,'×',CardWidth-28,2,24,24,@RemoveClick);
   B.Hint := 'Rimuovi card (con conferma)'; B.ShowHint := True;
+  FRemoveButton:=B;
+  FCompactButton:=ButtonAt(Self,FHeader,'-',CardWidth-56,2,24,24,@CompactClick);
+  FCompactButton.ShowHint:=True;
   Category := LabelAt(Self,Self,UTF8String('DEMO · ')+CategoryNames[Index],12,32,CardWidth-24,18,TextColor);
+  FCategory:=Category;
   Category.Font.Size := 8;
   FCommand := TMemo.Create(Self); FCommand.Parent := Self;
   FCommand.SetBounds(12,54,CardWidth-24,56); FCommand.ScrollBars := ssBoth; FCommand.WordWrap := False;
@@ -160,21 +223,55 @@ begin
   FCommand.Color := clWhite; FCommand.Font.Color := clBlack;
   FCommand.Text := Data.Get('current_command',''); FCommand.OnChange := @CommandChanged;
   B := ButtonAt(Self,Self,'Esegui',12,116,90,26,nil); B.Enabled := False;
+  FExecuteButton:=B;
   B.Hint := 'Demo non eseguibile in M03; esecuzione prevista in M05.'; B.ShowHint := True;
-  ButtonAt(Self,Self,'Copia',110,116,80,26,@CopyClick);
-  LabelAt(Self,Self,Data.Get('description',''),12,148,CardWidth-24,50,TextColor).Font.Size := 8;
-  LabelAt(Self,Self,'Terminale: '+Data.Get('terminal','')+'  |  Admin: '+BoolToStr(Data.Get('requires_admin',False),True),
-    12,202,CardWidth-24,18,TextColor).Font.Size := 8;
+  FCopyButton:=ButtonAt(Self,Self,'Copia',110,116,80,26,@CopyClick);
+  FDescription:=LabelAt(Self,Self,Data.Get('description',''),12,148,CardWidth-24,50,TextColor);
+  FDescription.Font.Size:=8;
+  FMetadata:=LabelAt(Self,Self,'Terminale: '+Data.Get('terminal','')+'  |  Admin: '+BoolToStr(Data.Get('requires_admin',False),True),
+    12,202,CardWidth-24,18,TextColor); FMetadata.Font.Size:=8;
   FStatus := LabelAt(Self,Self,'',12,222,CardWidth-24,22,TextColor); FStatus.Font.Style := [fsBold];
   Badge := TCircleButton.Create(Self); Badge.Parent := Self; Badge.SetBounds(12,248,28,28);
   Badge.Color:=Color;
   Badge.Caption := 'N'; Badge.Hint := 'Apri/chiudi note della card'; Badge.ShowHint := True;
   Badge.OnClick := @NotesClick;
+  FNotesButton:=Badge;
   Badge := TCircleButton.Create(Self); Badge.Parent := Self; Badge.SetBounds(CardWidth-40,248,28,28);
   Badge.Color:=Color;
   Badge.Caption := 'v'; Badge.Hint := 'Apri/chiudi selezione esito manuale'; Badge.ShowHint := True;
   Badge.OnClick := @StatusClick;
-  RefreshStatus;
+  FStatesButton:=Badge;
+  RefreshStatus; RefreshLayout;
+end;
+procedure TCommandCard.RefreshLayout;
+var Compact: Boolean;
+begin
+  Compact:=IsCardCompact(FWorkspace.Model.FindCard(FID));
+  Height:=EffectiveCardHeight(FWorkspace.Model.FindCard(FID));
+  FCategory.Visible:=not Compact; FDescription.Visible:=not Compact;
+  FMetadata.Visible:=not Compact; FStatus.Visible:=not Compact;
+  FNotesButton.Visible:=not Compact; FStatesButton.Visible:=not Compact;
+  FRemoveButton.Visible:=not Compact;
+  if Compact then begin
+    FCommand.Top:=36; FExecuteButton.Top:=98; FCopyButton.Top:=98;
+    FCompactButton.Left:=CardWidth-28; FCompactButton.Caption:='+';
+    FCompactButton.Hint:='Espandi card';
+  end else begin
+    FCommand.Top:=54; FExecuteButton.Top:=116; FCopyButton.Top:=116;
+    FCompactButton.Left:=CardWidth-56; FCompactButton.Caption:='-';
+    FCompactButton.Hint:='Compatta card';
+  end;
+end;
+procedure TCommandCard.CompactClick(Sender: TObject);
+var Compact: Boolean;
+begin
+  Compact:=not IsCardCompact(FWorkspace.Model.FindCard(FID));
+  if not FWorkspace.Model.SetCompact(FID,Compact) then begin
+    MessageDlg('Espansione non disponibile','Lo spazio è occupato. Spostare la card che lo occupa e riprovare.',mtInformation,[mbOK],0);
+    Exit;
+  end;
+  if Compact and (FWorkspace.FSelectedID=FID) then FWorkspace.HideInspector(nil);
+  RefreshLayout; FWorkspace.Changed;
 end;
 procedure TCommandCard.RefreshStatus;
 begin FStatus.Caption := StatusNames[StatusIndex(FWorkspace.Model.FindCard(FID).Get('status',''))]; end;
@@ -207,10 +304,14 @@ end;
 procedure TCommandCard.HeaderKey(Sender: TObject; var Key: Word; Shift: TShiftState);
 var X,Y: Integer;
 begin
+  if Key=VK_ESCAPE then begin FWorkspace.CancelDrag; Key:=0; Exit; end;
   X:=Left; Y:=Top;
   case Key of VK_LEFT:Dec(X,BoardGrid); VK_RIGHT:Inc(X,BoardGrid);
     VK_UP:Dec(Y,BoardGrid); VK_DOWN:Inc(Y,BoardGrid); else Exit; end;
-  if FWorkspace.Model.MoveCard(FID,X,Y) then begin SetBounds(SnapBoard(X),SnapBoard(Y),CardWidth,CardHeight); FWorkspace.Changed; end;
+  if FWorkspace.Model.MoveCard(FID,X,Y) then begin
+    SetBounds(SnapBoard(X),SnapBoard(Y),CardWidth,EffectiveCardHeight(FWorkspace.Model.FindCard(FID)));
+    FWorkspace.Changed;
+  end;
   Key:=0;
 end;
 
@@ -291,17 +392,22 @@ begin
   FSurface:=TScrollBox.Create(Self); FSurface.Parent:=Self; FSurface.Name:='WorkSurface';
   FSurface.Align:=alClient; FSurface.BorderSpacing.Around:=8; FSurface.AutoScroll:=True;
   FSurface.Color:=RGBToColor(250,250,250);
+  FPreview:=TDragPreview.Create(Self); FPreview.Parent:=Self;
+  FDragTimer:=TTimer.Create(Self); FDragTimer.Enabled:=False; FDragTimer.Interval:=50;
+  FDragTimer.OnTimer:=@PreviewTick;
   FUndo:=ButtonAt(Self,LeftBottom,'Annulla ultima rimozione',0,0,180,28,@UndoClick);
   FUndo.Align:=alBottom; FUndo.Enabled:=FModel.CanUndo;
   FSaveTimer:=TTimer.Create(Self); FSaveTimer.Enabled:=False; FSaveTimer.Interval:=800; FSaveTimer.OnTimer:=@Autosave;
   FClockTimer:=TTimer.Create(Self); FClockTimer.Enabled:=False; FClockTimer.Interval:=1000; FClockTimer.OnTimer:=@ClockTick;
   ClockTick(nil); FClockTimer.Enabled:=True;
   OnCloseQuery:=@Closing;
+  OnDeactivate:=@Deactivated;
   FLoading:=False; BottomResize(nil); GeneralResize(nil); SearchChanged(nil); RebuildCards;
 end;
 destructor TWorkspaceForm.Destroy;
 begin
   FLoading:=True;
+  CancelDrag;
   Application.RemoveAsyncCalls(Self);
   if FSaveTimer<>nil then FSaveTimer.Enabled:=False;
   FCardControls.Free; FModel.Free; inherited Destroy;
@@ -311,6 +417,7 @@ begin RebuildCards; end;
 procedure TWorkspaceForm.RebuildCards;
 var I, X,Y: Integer;
 begin
+  CancelDrag;
   X:=FSurface.HorzScrollBar.Position; Y:=FSurface.VertScrollBar.Position;
   FLoading:=True; FSurface.DisableAlign;
   try
@@ -352,7 +459,7 @@ end;
 procedure TWorkspaceForm.Autosave(Sender: TObject); begin if not FDragging then SavePending; end;
 procedure TWorkspaceForm.ClockTick(Sender: TObject); begin FClock.Caption:=FormatDateTime('hh:nn:ss',Now); end;
 procedure TWorkspaceForm.Closing(Sender: TObject; var CanClose: Boolean);
-begin CanClose:=SavePending; if not CanClose then FReturnToMenu:=False; end;
+begin CancelDrag; CanClose:=SavePending; if not CanClose then FReturnToMenu:=False; end;
 procedure TWorkspaceForm.ReturnClick(Sender: TObject); begin FReturnToMenu:=True; Close; end;
 procedure TWorkspaceForm.GeneralClick(Sender: TObject);
 begin FGeneral.Visible:=not FGeneral.Visible; if FGeneral.Visible then FHeader.Height:=288 else FHeader.Height:=128; end;
@@ -396,6 +503,7 @@ end;
 procedure TWorkspaceForm.ShowDetails(const ID: string; Notes: Boolean);
 var C: TJSONObject;
 begin
+  if IsCardCompact(FModel.FindCard(ID)) then Exit;
   FLoading:=True;
   try
     if FSelectedID<>ID then begin FIndividualNotes.Visible:=False; FStates.Visible:=False; end;
@@ -419,9 +527,12 @@ begin
 end;
 procedure TWorkspaceForm.BeginDragCard(Card: TCommandCard; X,Y: Integer);
 begin
+  CancelDrag;
   FDragging:=True; FSaveTimer.Enabled:=False; FDragCard:=Card; FDragStart:=Point(X,Y);
   FSaveStatus.Caption:='Trascinamento: rilascio su griglia';
   FOldX:=Card.Left; FOldY:=Card.Top; FDropX:=FOldX; FDropY:=FOldY;
+  FDropScrollX:=FSurface.HorzScrollBar.Position; FDropScrollY:=FSurface.VertScrollBar.Position;
+  RefreshPreview; FDragTimer.Enabled:=True;
 end;
 procedure TWorkspaceForm.UpdateDragCard(X,Y: Integer);
 begin
@@ -429,15 +540,47 @@ begin
   // X/Y sono relativi all'intestazione catturata: includono già il movimento del viewport.
   FDropX:=SnapBoard(FOldX+X-FDragStart.X);
   FDropY:=SnapBoard(FOldY+Y-FDragStart.Y);
+  FDropScrollX:=FSurface.HorzScrollBar.Position; FDropScrollY:=FSurface.VertScrollBar.Position;
+  RefreshPreview;
+end;
+procedure TWorkspaceForm.RefreshPreview;
+var Origin: TPoint; X,Y: Integer; Target, Frame: TRect;
+begin
+  if not FDragging then Exit;
+  X:=SnapBoard(FDropX+FSurface.HorzScrollBar.Position-FDropScrollX);
+  Y:=SnapBoard(FDropY+FSurface.VertScrollBar.Position-FDropScrollY);
+  Origin:=ScreenToClient(FSurface.ClientToScreen(Point(0,0)));
+  Frame:=Rect(Origin.X,Origin.Y,Origin.X+FSurface.ClientWidth,Origin.Y+FSurface.ClientHeight);
+  Target:=BoardPreviewRect(X,Y,EffectiveCardHeight(FModel.FindCard(FDragCard.InstanceID)),
+    FSurface.HorzScrollBar.Position,FSurface.VertScrollBar.Position);
+  FPreview.ShowTarget(Frame,Target,FModel.CanPlaceCard(FDragCard.InstanceID,X,Y));
+end;
+procedure TWorkspaceForm.PreviewTick(Sender: TObject);
+begin
+  if not FDragging then Exit;
+  if GetCaptureControl<>FDragCard.FHeader then CancelDrag else RefreshPreview;
+end;
+procedure TWorkspaceForm.Deactivated(Sender: TObject);
+begin CancelDrag; end;
+procedure TWorkspaceForm.CancelDrag;
+var WasDragging: Boolean;
+begin
+  WasDragging:=FDragging; FDragging:=False;
+  if FDragTimer<>nil then FDragTimer.Enabled:=False;
+  if FPreview<>nil then FPreview.Hide;
+  if WasDragging then begin
+    SetCaptureControl(nil);
+    if not FLoading then begin FSaveStatus.Caption:='Salvato'; Changed; end;
+  end;
 end;
 procedure TWorkspaceForm.EndDragCard;
 begin
   if not FDragging then Exit;
   try
     if FModel.MoveCard(FDragCard.InstanceID,FDropX,FDropY) then
-      FDragCard.SetBounds(FDropX,FDropY,CardWidth,CardHeight)
+      FDragCard.SetBounds(FDropX,FDropY,CardWidth,EffectiveCardHeight(FModel.FindCard(FDragCard.InstanceID)))
     else FSaveStatus.Caption:='Posizione occupata: card invariata';
-  finally FDragging:=False; end;
+  finally FDragging:=False; FDragTimer.Enabled:=False; FPreview.Hide; end;
   Changed;
 end;
 end.

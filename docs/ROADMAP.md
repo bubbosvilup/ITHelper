@@ -6,7 +6,7 @@
 | M00b | Fattibilità macOS | Non iniziata; sola pianificazione |
 | M01 | Menu principale da descrizione testuale autorizzata | Approvata e consolidata su origin/main: 7ba3a052c102d04782d7ee0e1975d0a865aadcf1 |
 | M02 | Gestione lavorazioni | Collaudata e approvata dal proprietario; consolidamento su main autorizzato |
-| M03 | Area di lavoro e card | Autorizzata dopo checkpoint M02 verificato; descrizione testuale ammessa |
+| M03 | Area di lavoro e card | Funzioni precedenti collaudate e approvate dal proprietario; R2 (anteprima drag e card compatte) compilata e testata senza GUI, collaudo grafico R2 pendente su feature/m03-completion |
 | M04 | Catalogo, ricerca e importazione | Non iniziata |
 | M05 | Esecuzione nativa e risoluzione parametri | Non iniziata |
 | M06 | Esportazione TXT della lavorazione | Non iniziata |

@@ -62,6 +62,8 @@ type
     FCardControls: TList;
     FLoading, FReturnToMenu, FDragging, FExecuting: Boolean;
     FHeader, FGeneral, FInspector, FBottom: TPanel;
+    FCatalogSplitter: TSplitter;
+    FPreferredCatalogHeight: Integer;
     FDescription: TEdit;
     FGeneralNotes, FHistory, FIndividualNotes: TMemo;
     FClock, FSaveStatus, FInspectorTitle: TLabel;
@@ -90,6 +92,10 @@ type
     procedure GeneralClick(Sender: TObject);
     procedure GeneralResize(Sender: TObject);
     procedure BottomResize(Sender: TObject);
+    procedure ResizePanels(Sender: TObject);
+    procedure CatalogSplitterResize(Sender: TObject; var NewSize: Integer; var Accept: Boolean);
+    procedure CatalogSplitterMoved(Sender: TObject);
+    function MaxCatalogHeight: Integer;
     procedure SearchChanged(Sender: TObject);
     procedure CatalogSelection(Sender: TObject);
     procedure DrawCatalogItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
@@ -118,6 +124,13 @@ type
   end;
 implementation
 uses Dialogs, Clipbrd, LCLType, LCLIntf, fm_identity, fm_storage, fm_export, fm_script_files, Math, LazUTF8;
+
+const
+  HeaderHeight = 128;
+  ExpandedHeaderHeight = 288;
+  MinCatalogHeight = 156;
+  MinBoardHeight = 150; // Includes the scroll box margins.
+  SplitterHeight = 8;
 
 constructor TDragPreview.Create(TheOwner: TComponent);
 begin
@@ -359,7 +372,7 @@ begin
   ClientWidth:=Min(1240,Screen.WorkAreaWidth-48); ClientHeight:=Min(960,Screen.WorkAreaHeight-80);
   Constraints.MinWidth:=800; Constraints.MinHeight:=520;
   FHeader:=TPanel.Create(Self); FHeader.Parent:=Self; FHeader.BevelOuter:=bvNone;
-  FHeader.SetBounds(0,0,ClientWidth,128); FHeader.Align:=alTop;
+  FHeader.SetBounds(0,0,ClientWidth,HeaderHeight); FHeader.Align:=alTop;
   RightHeader:=TPanel.Create(Self); RightHeader.Parent:=FHeader; RightHeader.BevelOuter:=bvNone;
   RightHeader.SetBounds(ClientWidth-320,0,320,128); RightHeader.Align:=alRight;
   FClock:=LabelAt(Self,RightHeader,'',8,8,180,22); FClock.Font.Style:=[fsBold]; FClock.Font.Size:=12;
@@ -394,7 +407,20 @@ begin
   FHistory.Align:=alClient; FHistory.ScrollBars:=ssBoth; FHistory.WordWrap:=False; FHistory.Text:=FModel.HistoryText;
 
   FBottom:=TPanel.Create(Self); FBottom.Parent:=Self; FBottom.BevelOuter:=bvNone;
-  FBottom.SetBounds(0,ClientHeight-164,ClientWidth,164); FBottom.Align:=alBottom; FBottom.OnResize:=@BottomResize;
+  FBottom.SetBounds(0,ClientHeight-MinCatalogHeight,ClientWidth,MinCatalogHeight);
+  FBottom.Constraints.MinHeight:=MinCatalogHeight;
+  FBottom.Align:=alBottom; FBottom.OnResize:=@BottomResize;
+  FCatalogSplitter:=TSplitter.Create(Self);
+  FCatalogSplitter.Align:=alBottom;
+  FCatalogSplitter.SetBounds(0,FBottom.Top-SplitterHeight,ClientWidth,SplitterHeight);
+  FCatalogSplitter.MinSize:=MinCatalogHeight;
+  FCatalogSplitter.AutoSnap:=False;
+  FCatalogSplitter.Beveled:=True;
+  FCatalogSplitter.Hint:='Trascina per ridimensionare il catalogo';
+  FCatalogSplitter.ShowHint:=True;
+  FCatalogSplitter.OnCanResize:=@CatalogSplitterResize;
+  FCatalogSplitter.OnMoved:=@CatalogSplitterMoved;
+  FCatalogSplitter.Parent:=Self;
   LeftBottom:=TPanel.Create(Self); LeftBottom.Parent:=FBottom; LeftBottom.Name:='ProceduresGroup';
   LeftBottom.BevelOuter:=bvNone; LeftBottom.Align:=alLeft; LeftBottom.BorderSpacing.Around:=8;
   L:=TLabel.Create(Self); L.Parent:=LeftBottom; L.Caption:='LAVORAZIONI STANDARD'; L.AutoSize:=False; L.Height:=20; L.Align:=alTop;
@@ -443,6 +469,8 @@ begin
   ClockTick(nil); FClockTimer.Enabled:=True;
   OnCloseQuery:=@Closing;
   OnDeactivate:=@Deactivated;
+  OnResize:=@ResizePanels;
+  ResizePanels(nil);
   FLoading:=False; BottomResize(nil); GeneralResize(nil); SearchChanged(nil); RebuildCards;
   if FCatalog.Issues.Count>0 then MessageDlg('Catalogo: problemi di caricamento',
     FCatalog.Issues.Text+LineEnding+UTF8String('I file non validi sono esclusi. Le card già salvate restano disponibili.'),mtWarning,[mbOK],0);
@@ -528,13 +556,51 @@ begin
   except on E: Exception do MessageDlg('Esportazione non riuscita',E.Message,mtError,[mbOK],0); end;
 end;
 procedure TWorkspaceForm.GeneralClick(Sender: TObject);
-begin FGeneral.Visible:=not FGeneral.Visible; if FGeneral.Visible then FHeader.Height:=288 else FHeader.Height:=128; end;
+begin
+  FGeneral.Visible:=not FGeneral.Visible;
+  ResizePanels(nil);
+end;
 procedure TWorkspaceForm.GeneralResize(Sender: TObject);
 var P: TPanel;
 begin P:=TPanel(FindComponent('GeneralNotesGroup')); if P<>nil then P.Width:=FGeneral.ClientWidth div 2; end;
 procedure TWorkspaceForm.BottomResize(Sender: TObject);
 var P: TPanel;
 begin P:=TPanel(FindComponent('ProceduresGroup')); if P<>nil then P.Width:=FBottom.ClientWidth div 2-16; end;
+
+function TWorkspaceForm.MaxCatalogHeight: Integer;
+begin
+  Result:=Max(MinCatalogHeight,ClientHeight-FHeader.Height-FCatalogSplitter.Height-MinBoardHeight);
+end;
+
+procedure TWorkspaceForm.ResizePanels(Sender: TObject);
+var Preferred: Integer;
+begin
+  DisableAlign;
+  try
+    if FGeneral.Visible then
+      FHeader.Height:=EnsureRange(ClientHeight-FCatalogSplitter.Height-MinBoardHeight-MinCatalogHeight,
+        HeaderHeight,ExpandedHeaderHeight)
+    else
+      FHeader.Height:=HeaderHeight;
+    Preferred:=FPreferredCatalogHeight;
+    if Preferred=0 then
+      Preferred:=(ClientHeight-FHeader.Height-FCatalogSplitter.Height) div 3;
+    FBottom.Height:=EnsureRange(Preferred,MinCatalogHeight,MaxCatalogHeight);
+  finally
+    EnableAlign;
+  end;
+end;
+
+procedure TWorkspaceForm.CatalogSplitterResize(Sender: TObject; var NewSize: Integer; var Accept: Boolean);
+begin
+  NewSize:=EnsureRange(NewSize,MinCatalogHeight,MaxCatalogHeight);
+end;
+
+procedure TWorkspaceForm.CatalogSplitterMoved(Sender: TObject);
+begin
+  FPreferredCatalogHeight:=FBottom.Height;
+end;
+
 procedure TWorkspaceForm.SearchChanged(Sender: TObject);
 var I: Integer; C: TJSONObject;
 begin
